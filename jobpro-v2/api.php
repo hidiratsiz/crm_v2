@@ -1,0 +1,183 @@
+<?php
+// JobPro v2 REST API. Kullanım: api.php?r=/summary  (X-Api-Key başlığı veya giriş çerezi)
+// Bluehost'ta .htaccess ile /api/summary biçimi de çalışır.
+declare(strict_types=1);
+require __DIR__ . '/lib.php';
+date_default_timezone_set('America/Toronto');
+
+function jp_json($obj, int $code = 200): void {
+    http_response_code($code);
+    header('Content-Type: application/json; charset=utf-8');
+    echo json_encode($obj, JSON_UNESCAPED_UNICODE);
+    exit;
+}
+
+// İlk kurulum: admin anahtarı yoksa üret, .api_key_admin dosyasına yaz
+function jp_ensure_admin_key(): void {
+    if (jp_one('SELECT 1 x FROM jp2_api_keys WHERE full_access=1')) return;
+    $key = 'jp_' . rtrim(strtr(base64_encode(random_bytes(24)), '+/', '-_'), '=');
+    jp_run('INSERT INTO jp2_api_keys(key_hash,label,full_access) VALUES(?,?,1)',
+           [hash('sha256', $key), 'admin']);
+    $f = __DIR__ . '/.api_key_admin';
+    file_put_contents($f, $key . "\n"); @chmod($f, 0600);
+}
+
+// [full, person_id] veya null. Arayüz çerezi tam yetki; API anahtarı kişiyle sınırlı olabilir.
+function jp_auth(): ?array {
+    $c = jp_config();
+    $cookie = $_COOKIE['jp_auth'] ?? '';
+    if ($cookie !== '' && hash_equals(hash('sha256', (string)$c['app_password']), $cookie))
+        return [true, null];
+    $key = $_SERVER['HTTP_X_API_KEY'] ?? '';
+    if ($key !== '') {
+        $r = jp_one('SELECT * FROM jp2_api_keys WHERE key_hash=?', [hash('sha256', $key)]);
+        if ($r) return [(bool)$r['full_access'], $r['person_id'] !== null ? (int)$r['person_id'] : null];
+    }
+    return null;
+}
+function jp_can_job(array $auth, int $jid): bool {
+    if ($auth[0]) return true;
+    return (bool)jp_one('SELECT 1 x FROM jp2_job_partners WHERE job_id=? AND person_id=?', [$jid, $auth[1]]);
+}
+
+jp_ensure_admin_key();
+$route = $_GET['r'] ?? ('/' . trim(str_replace(dirname($_SERVER['SCRIPT_NAME']), '', parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH)), '/'));
+$route = '/' . trim($route, '/');
+$method = $_SERVER['REQUEST_METHOD'];
+$body = json_decode(file_get_contents('php://input') ?: '{}', true) ?: [];
+if (!$body && $_POST) $body = $_POST;
+
+if ($route === '/login' && $method === 'POST') {
+    $c = jp_config();
+    if (($body['password'] ?? '') === $c['app_password']) {
+        setcookie('jp_auth', hash('sha256', (string)$c['app_password']),
+                  ['expires' => time() + 86400 * 30, 'path' => '/', 'httponly' => true, 'samesite' => 'Lax']);
+        jp_json(['ok' => true]);
+    }
+    jp_json(['error' => 'şifre yanlış'], 401);
+}
+
+$auth = jp_auth();
+if (!$auth) jp_json(['error' => 'yetki yok'], 401);
+$full = $auth[0];
+$needFull = function () use ($full) { if (!$full) jp_json(['error' => 'sadece tam yetki'], 403); };
+
+try {
+    if ($method === 'GET' && $route === '/summary') { $needFull(); jp_json(jp_summary()); }
+
+    if ($method === 'GET' && $route === '/jobs') {
+        $out = [];
+        foreach (jp_rows('SELECT id FROM jp2_jobs ORDER BY id DESC') as $j)
+            if (jp_can_job($auth, (int)$j['id'])) $out[] = jp_job_detail((int)$j['id']);
+        jp_json($out);
+    }
+    if ($method === 'POST' && $route === '/jobs') {
+        $needFull();
+        $jid = jp_run('INSERT INTO jp2_jobs(title,customer,total,date) VALUES(?,?,?,?)',
+            [$body['title'], $body['customer'] ?? '', (float)($body['total'] ?? 0), $body['date'] ?? jp_today()]);
+        foreach ($body['partners'] ?? [] as $p) {
+            // MySQL/SQLite uyumlu upsert
+            jp_run('DELETE FROM jp2_job_partners WHERE job_id=? AND person_id=?', [$jid, (int)$p['person_id']]);
+            jp_run('INSERT INTO jp2_job_partners VALUES(?,?,?)', [$jid, (int)$p['person_id'], (float)$p['share_pct']]);
+        }
+        jp_json(jp_job_detail($jid), 201);
+    }
+    if (preg_match('#^/jobs/(\d+)$#', $route, $m) && $method === 'GET') {
+        $jid = (int)$m[1];
+        if (!jp_can_job($auth, $jid)) jp_json(['error' => 'bu işe yetkin yok'], 403);
+        $jd = jp_job_detail($jid);
+        jp_json($jd ?: ['error' => 'yok'], $jd ? 200 : 404);
+    }
+    if (preg_match('#^/jobs/(\d+)/time$#', $route, $m) && $method === 'POST') {
+        $jid = (int)$m[1];
+        if (!jp_can_job($auth, $jid)) jp_json(['error' => 'yetki yok'], 403);
+        $pid = (int)$body['person_id'];
+        $person = jp_one('SELECT * FROM jp2_people WHERE id=?', [$pid]);
+        if (!$person) jp_json(['error' => 'kişi yok'], 404);
+        $hours = (float)($body['hours'] ?? 0); $days = (float)($body['days'] ?? 0);
+        $start = $body['start'] ?? ''; $end = $body['end'] ?? '';
+        if ($start && $end && !$hours)
+            $hours = round((strtotime($end) - strtotime($start)) / 3600, 2);
+        $amount = 0;
+        if ($pid !== 1)
+            $amount = ($person['rate_type'] === 'daily' && $days)
+                ? jp_money($days * (float)$person['rate'])
+                : jp_money($hours * (float)$person['rate']);
+        $tid = jp_run('INSERT INTO jp2_job_time(job_id,person_id,date,start_time,end_time,hours,days,amount)
+                       VALUES(?,?,?,?,?,?,?,?)',
+                      [$jid, $pid, $body['date'] ?? jp_today(), $start, $end, $hours, $days, $amount]);
+        jp_json(['id' => $tid, 'hours' => $hours, 'amount' => $amount], 201);
+    }
+    if (preg_match('#^/jobs/(\d+)/close$#', $route, $m) && $method === 'POST') {
+        $needFull();
+        jp_run("UPDATE jp2_jobs SET status='kapali' WHERE id=?", [(int)$m[1]]);
+        jp_json(['ok' => true]);
+    }
+    if ($method === 'GET' && $route === '/people') {
+        if (!$full) { $pb = jp_person_balance((int)$auth[1]); jp_json($pb ? [$pb] : []); }
+        jp_json(array_map(fn($p) => jp_person_balance((int)$p['id']), jp_rows('SELECT id FROM jp2_people')));
+    }
+    if ($method === 'POST' && $route === '/people') {
+        $needFull();
+        $pid = jp_run('INSERT INTO jp2_people(name,role,rate_type,rate) VALUES(?,?,?,?)',
+            [$body['name'], $body['role'] ?? 'worker', $body['rate_type'] ?? 'daily', (float)($body['rate'] ?? 0)]);
+        jp_json(jp_person_balance($pid), 201);
+    }
+    if ($method === 'GET' && $route === '/transactions') {
+        $needFull();
+        jp_json(jp_rows('SELECT * FROM jp2_transactions ORDER BY date DESC,id DESC LIMIT 200'));
+    }
+    if ($method === 'POST' && $route === '/transactions') {
+        $jid = $body['job_id'] ?? null;
+        if (!$full && !($jid && jp_can_job($auth, (int)$jid)))
+            jp_json(['error' => 'sadece ortak olduğun işe kayıt girebilirsin'], 403);
+        $tid = jp_run('INSERT INTO jp2_transactions(date,type,scope,category,description,amount,job_id,person_id,receivable)
+                       VALUES(?,?,?,?,?,?,?,?,?)',
+            [$body['date'] ?? jp_today(), $body['type'], $body['scope'] ?? 'is',
+             $body['category'] ?? 'diger', $body['description'] ?? '', (float)$body['amount'],
+             $jid ?: null, $body['person_id'] ?? null, !empty($body['receivable']) ? 1 : 0]);
+        jp_json(['id' => $tid], 201);
+    }
+    if ($method === 'POST' && $route === '/quick') {
+        $needFull();
+        jp_json(['id' => jp_quick_parse((string)$body['text'])], 201);
+    }
+    if ($method === 'GET' && $route === '/recurring') {
+        $needFull();
+        jp_json(jp_rows('SELECT * FROM jp2_recurring ORDER BY next_due'));
+    }
+    if ($method === 'POST' && $route === '/recurring') {
+        $needFull();
+        $rid = jp_run('INSERT INTO jp2_recurring(name,amount,category,scope,interval_days,next_due)
+                       VALUES(?,?,?,?,?,?)',
+            [$body['name'], (float)$body['amount'], $body['category'] ?? 'diger',
+             $body['scope'] ?? 'kisisel', (int)($body['interval_days'] ?? 30), $body['next_due']]);
+        jp_json(['id' => $rid], 201);
+    }
+    if (preg_match('#^/recurring/(\d+)/paid$#', $route, $m) && $method === 'POST') {
+        $needFull();
+        $r = jp_one('SELECT * FROM jp2_recurring WHERE id=?', [(int)$m[1]]);
+        if (!$r) jp_json(['error' => 'yok'], 404);
+        jp_run("INSERT INTO jp2_transactions(date,type,scope,category,description,amount,source)
+                VALUES(?,'expense',?,?,?,?,'recurring')",
+               [jp_today(), $r['scope'], $r['category'], $r['name'], $r['amount']]);
+        $nd = date('Y-m-d', strtotime($r['next_due'] . ' +' . (int)$r['interval_days'] . ' days'));
+        jp_run('UPDATE jp2_recurring SET next_due=? WHERE id=?', [$nd, $r['id']]);
+        jp_json(['ok' => true, 'next_due' => $nd]);
+    }
+    if ($method === 'POST' && $route === '/api-keys') {
+        $needFull();
+        $key = 'jp_' . rtrim(strtr(base64_encode(random_bytes(24)), '+/', '-_'), '=');
+        jp_run('INSERT INTO jp2_api_keys(key_hash,label,person_id,full_access) VALUES(?,?,?,?)',
+               [hash('sha256', $key), $body['label'] ?? '', $body['person_id'] ?? null,
+                !empty($body['full']) ? 1 : 0]);
+        jp_json(['api_key' => $key, 'not' => 'bu anahtar bir daha gösterilmez'], 201);
+    }
+    if ($method === 'POST' && $route === '/import-ledger') {
+        $needFull();
+        jp_json(jp_import_ledger((string)($body['csv'] ?? '')));
+    }
+} catch (Throwable $e) {
+    jp_json(['error' => $e->getMessage()], 400);
+}
+jp_json(['error' => 'bulunamadı'], 404);

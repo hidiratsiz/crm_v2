@@ -1,0 +1,160 @@
+<?php
+// JobPro v2 ortak kütüphane. Framework yok, PDO (MySQL; testte SQLite).
+declare(strict_types=1);
+
+const JP_CATEGORIES = ['malzeme','benzin','yemek','reklam','kart','araba','ev','ortak payi','yevmiye','platform','diger'];
+
+function jp_config(): array {
+    $f = __DIR__ . '/config.php';
+    if (!file_exists($f)) { http_response_code(500); exit('config.php yok: config.example.php dosyasını kopyala'); }
+    return require $f;
+}
+
+function jp_db(): PDO {
+    static $pdo = null;
+    if ($pdo) return $pdo;
+    $c = jp_config();
+    if (($c['driver'] ?? 'mysql') === 'sqlite') {
+        $pdo = new PDO('sqlite:' . ($c['sqlite_path'] ?? __DIR__ . '/jobpro-test.db'));
+    } else {
+        $pdo = new PDO(
+            'mysql:host=' . $c['db_host'] . ';dbname=' . $c['db_name'] . ';charset=utf8mb4',
+            $c['db_user'], $c['db_pass']
+        );
+    }
+    $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+    $pdo->setAttribute(PDO::ATTR_DEFAULT_FETCH_MODE, PDO::FETCH_ASSOC);
+    return $pdo;
+}
+
+function jp_rows(string $q, array $a = []): array {
+    $s = jp_db()->prepare($q); $s->execute($a); return $s->fetchAll();
+}
+function jp_one(string $q, array $a = []): ?array {
+    $r = jp_rows($q, $a); return $r[0] ?? null;
+}
+function jp_run(string $q, array $a = []): int {
+    $db = jp_db(); $s = $db->prepare($q); $s->execute($a);
+    return (int)$db->lastInsertId();
+}
+function jp_today(): string { return date('Y-m-d'); }
+function jp_money($v): float { return round((float)$v, 2); }
+
+function jp_job_detail(int $jid): ?array {
+    $j = jp_one('SELECT * FROM jp2_jobs WHERE id=?', [$jid]);
+    if (!$j) return null;
+    $tx = jp_rows('SELECT * FROM jp2_transactions WHERE job_id=? ORDER BY date,id', [$jid]);
+    $received = 0; $expenses = 0;
+    foreach ($tx as $t) {
+        if ($t['type'] === 'income') $received += (float)$t['amount'];
+        // Ortak/yevmiye ödemeleri masraf sayılmaz (kâr bölüşümünden ödenir)
+        if ($t['type'] === 'expense' && !in_array($t['category'], ['ortak payi','yevmiye'], true))
+            $expenses += (float)$t['amount'];
+    }
+    $profit = jp_money((float)$j['total'] - $expenses);
+    $partners = jp_rows(
+        'SELECT p.id,p.name,p.role,jp.share_pct FROM jp2_job_partners jp
+         JOIN jp2_people p ON p.id=jp.person_id WHERE jp.job_id=?', [$jid]);
+    if (!$partners) $partners = [['id'=>1,'name'=>'Alex','role'=>'owner','share_pct'=>100]];
+    foreach ($partners as &$p) {
+        $p['id'] = (int)$p['id']; $p['share_pct'] = (float)$p['share_pct'];
+        $p['share_amount'] = jp_money($profit * $p['share_pct'] / 100);
+    }
+    unset($p);
+    $times = jp_rows(
+        'SELECT jt.*,p.name FROM jp2_job_time jt JOIN jp2_people p ON p.id=jt.person_id
+         WHERE jt.job_id=? ORDER BY jt.date', [$jid]);
+    $alexHours = 0; $alexShare = $profit;
+    foreach ($times as $t) if ((int)$t['person_id'] === 1) $alexHours += (float)$t['hours'];
+    foreach ($partners as $p) if ($p['id'] === 1) $alexShare = $p['share_amount'];
+    $j['id'] = (int)$j['id']; $j['total'] = (float)$j['total'];
+    $j += [
+        'received' => jp_money($received),
+        'remaining' => jp_money((float)$j['total'] - $received),
+        'expenses' => jp_money($expenses),
+        'profit' => $profit,
+        'partners' => $partners,
+        'times' => $times,
+        'transactions' => $tx,
+        'alex_hours' => $alexHours,
+        'alex_hourly' => $alexHours ? jp_money($alexShare / $alexHours) : null,
+    ];
+    return $j;
+}
+
+function jp_person_balance(int $pid): ?array {
+    $p = jp_one('SELECT * FROM jp2_people WHERE id=?', [$pid]);
+    if (!$p) return null;
+    $owed = 0;
+    foreach (jp_rows('SELECT job_id FROM jp2_job_partners WHERE person_id=?', [$pid]) as $jp) {
+        $jd = jp_job_detail((int)$jp['job_id']);
+        foreach ($jd['partners'] as $x) if ($x['id'] === $pid) $owed += $x['share_amount'];
+    }
+    $owed += (float)(jp_one('SELECT COALESCE(SUM(amount),0) s FROM jp2_job_time WHERE person_id=?', [$pid])['s'] ?? 0);
+    $paid = (float)(jp_one("SELECT COALESCE(SUM(amount),0) s FROM jp2_transactions WHERE person_id=? AND type='expense'", [$pid])['s'] ?? 0);
+    $p['id'] = (int)$p['id']; $p['rate'] = (float)$p['rate'];
+    $p += ['owed' => jp_money($owed), 'paid' => jp_money($paid), 'balance' => jp_money($owed - $paid)];
+    return $p;
+}
+
+function jp_summary(): array {
+    $net = function (int $days): array {
+        $since = date('Y-m-d', strtotime('-' . ($days - 1) . ' days'));
+        $r = jp_one(
+            "SELECT COALESCE(SUM(CASE WHEN type='income' THEN amount ELSE 0 END),0) i,
+                    COALESCE(SUM(CASE WHEN type='expense' THEN amount ELSE 0 END),0) e
+             FROM jp2_transactions WHERE date>=? AND date<=?", [$since, jp_today()]);
+        return ['income' => jp_money($r['i']), 'expense' => jp_money($r['e']),
+                'net' => jp_money((float)$r['i'] - (float)$r['e'])];
+    };
+    $pending = 0;
+    foreach (jp_rows("SELECT id FROM jp2_jobs WHERE status='acik'") as $j)
+        $pending += max(jp_job_detail((int)$j['id'])['remaining'], 0);
+    $people = array_map(fn($p) => jp_person_balance((int)$p['id']),
+                        jp_rows('SELECT id FROM jp2_people WHERE id!=1'));
+    $payable = 0;
+    foreach ($people as $p) $payable += max($p['balance'], 0);
+    return [
+        'today' => $net(1), 'week' => $net(7), 'month' => $net(30),
+        'pending_receivable' => jp_money($pending),
+        'receivable_flagged' => jp_money(jp_one('SELECT COALESCE(SUM(amount),0) s FROM jp2_transactions WHERE receivable=1')['s']),
+        'payable_people' => jp_money($payable),
+        'people_balances' => $people,
+        'upcoming_recurring' => jp_rows('SELECT * FROM jp2_recurring WHERE active=1 ORDER BY next_due LIMIT 10'),
+    ];
+}
+
+function jp_import_ledger(string $text): array {
+    // ledger.csv: date,type,category,description,amount (virgüllü açıklamaya dayanıklı)
+    $n = 0; $skip = 0;
+    foreach (preg_split('/\r\n|\r|\n/', trim($text)) as $i => $line) {
+        if ($line === '') continue;
+        $parts = str_getcsv($line);
+        if ($i === 0 && trim($parts[0] ?? '') === 'date') continue;
+        if (count($parts) < 5) { $skip++; continue; }
+        $date = trim($parts[0]); $typ = trim($parts[1]); $cat = trim($parts[2]);
+        $desc = trim(implode(',', array_slice($parts, 3, -1)));
+        $amount = (float)str_replace(['$', ','], '', end($parts));
+        $typ = ['income'=>'income','gelir'=>'income','expense'=>'expense','gider'=>'expense'][$typ] ?? null;
+        if (!$typ || $amount == 0) { $skip++; continue; }
+        $scope = in_array($cat, ['is','kisisel'], true) ? $cat : 'is';
+        jp_run("INSERT INTO jp2_transactions(date,type,scope,category,description,amount,source)
+                VALUES(?,?,?,?,?,?,'ledger-import')", [$date, $typ, $scope, 'diger', $desc, $amount]);
+        $n++;
+    }
+    return ['imported' => $n, 'skipped' => $skip];
+}
+
+function jp_quick_parse(string $text): int {
+    // Hızlı kayıt: "350 gelir Mariam" / "50 gider benzin"
+    $parts = preg_split('/\s+/', trim($text));
+    if (count($parts) < 2) throw new InvalidArgumentException('örnek: 350 gelir Mariam');
+    $amount = (float)str_replace(',', '.', $parts[0]);
+    $typ = ['gelir'=>'income','gider'=>'expense'][strtolower($parts[1])] ?? null;
+    if (!$typ) throw new InvalidArgumentException('ikinci kelime gelir/gider olmalı');
+    $desc = implode(' ', array_slice($parts, 2));
+    $cat = 'diger';
+    foreach (JP_CATEGORIES as $c) if (str_contains(strtolower($desc), $c)) { $cat = $c; break; }
+    return jp_run("INSERT INTO jp2_transactions(date,type,scope,category,description,amount,source)
+                   VALUES(?,?,'is',?,?,?,'quick')", [jp_today(), $typ, $cat, $desc, $amount]);
+}
