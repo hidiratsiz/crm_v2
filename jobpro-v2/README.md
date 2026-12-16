@@ -90,3 +90,42 @@ curl -X POST "$BASE/api.php?r=/debts" -H "X-Api-Key: $KEY" -H 'Content-Type: app
 curl -X POST "$BASE/api.php?r=/debts/1/pay" -H "X-Api-Key: $KEY" -H 'Content-Type: application/json' \
   -d '{"amount":200}'
 ```
+
+## GitHub Actions deploy (16 Ara 2026)
+Workflow: `.github/workflows/deploy-jobpro-v2.yml`
+- `jobpro-v2` dalına push → FTP (ftps) ile `jobpro-test/` klasörüne deploy.
+- `main`'e merge/push → FTP ile `jobpro/` klasörüne deploy. Canlı iş
+  `production-v2` environment'ına bağlıdır; merge'den önce
+  Settings > Environments > production-v2 altında **Required reviewers
+  (Alex)** tanımlanmalıdır, yoksa merge anında deploy başlar.
+- `config.php` workflow'da secret'lardan üretilir, repo'ya commit edilmez.
+  `schema.sql`, `README.md`, `config.example.php` deploy'a dahil değildir
+  (şema phpMyAdmin'de bir kez çalıştırılır).
+- **Çakışma uyarısı:** Eski `.github/workflows/deploy.yml` main push'unda
+  hâlâ çalışır ve eski kodu canlıya yükler. Merge öncesi o workflow
+  devre dışı bırakılmalı/güncellenmelidir.
+
+### Secret'lar
+Eski workflow (`deploy.yml`) `production` environment secret'larını
+kullanıyor: `FTP_SERVER`, `FTP_USERNAME`, `FTP_PASSWORD`,
+`FTP_DEPLOY_DIR`, `APP_URL`, `APP_TIMEZONE`, `APP_ROOT_PATH`, `DB_HOST`,
+`DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASS`, `MIGRATE_TOKEN`,
+`GEMINI_API_KEY`, `GEMINI_MODEL`, `AI_PROVIDER`. Environment secret'ları
+başka environment'dan okunamaz; değerler görülemez/kopyalanamaz.
+
+Yeni workflow için Alex'in yapması gerekenler:
+1. Settings > Environments altında `jobpro-test` ve `production-v2`
+   environment'larını aç; `production-v2`'ye Required reviewers ekle.
+2. Her iki environment'a şu secret'ları gir:
+   - `FTP_PASSWORD` — taskerhidir@taskergenius.com FTP şifresi
+     (bilinmiyorsa cPanel > FTP Accounts'tan resetle).
+     `FTP_SERVER`/`FTP_USERNAME` opsiyonel; boşsa workflow
+     ftp.atsizglobal.com / taskerhidir@taskergenius.com kullanır.
+   - `DB_NAME` = `atsizglo_jobprov2`
+   - `DB_USER` = `atsizglo_jobprov2`
+   - `DB_PASSWORD` — bu kullanıcının şifresi (bilinmiyorsa cPanel >
+     MySQL Databases'ten resetle; eski workflow'daki adı `DB_PASS` idi,
+     yeni workflow `DB_PASSWORD` bekler).
+   - `APP_PASSWORD` — arayüz giriş şifresi, güçlü bir şifre seç.
+   - `DB_HOST` opsiyonel; boşsa `localhost`.
+3. `schema.sql`'i phpMyAdmin'de `atsizglo_jobprov2` üzerinde bir kez çalıştır.
