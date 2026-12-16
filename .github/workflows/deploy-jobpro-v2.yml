@@ -1,0 +1,140 @@
+name: Deploy JobPro v2
+
+on:
+  push:
+    branches: [jobpro-v2, main]
+    paths:
+      - "jobpro-v2/**"
+      - ".github/workflows/deploy-jobpro-v2.yml"
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "Deploy hedefi"
+        required: true
+        type: choice
+        options: [test, production]
+
+concurrency:
+  group: jobpro-v2-deploy-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  deploy-test:
+    if: >-
+      github.ref == 'refs/heads/jobpro-v2' ||
+      (github.event_name == 'workflow_dispatch' && inputs.target == 'test')
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+      - name: config.php secret'lardan uret
+        env:
+          DB_HOST: ${{ secrets.DB_HOST }}
+          DB_NAME: atsizglo_jobprov2
+          DB_USER: atsizglo_jobprov2
+          DB_PASS_V2: ${{ secrets.DB_PASS_V2 }}
+          DB_PASS: ${{ secrets.DB_PASS }}
+          APP_PASSWORD: ${{ secrets.APP_PASSWORD }}
+          MIGRATE_TOKEN: ${{ secrets.MIGRATE_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import json, os, sys
+          db_pass = os.environ.get("DB_PASS_V2") or os.environ.get("DB_PASS")
+          app_pass = os.environ.get("APP_PASSWORD") or os.environ.get("MIGRATE_TOKEN")
+          missing = []
+          if not db_pass: missing.append("DB_PASS_V2 (veya DB_PASS)")
+          if not app_pass: missing.append("APP_PASSWORD (veya MIGRATE_TOKEN)")
+          if missing:
+              sys.exit("Eksik secret: " + ", ".join(missing))
+          cfg = {
+              "db_host": os.environ.get("DB_HOST") or "localhost",
+              "db_name": os.environ["DB_NAME"],
+              "db_user": os.environ["DB_USER"],
+              "db_pass": db_pass,
+              "app_password": app_pass,
+              "driver": "mysql",
+              "sqlite_path": "__DIR__ . '/jobpro-test.db'",
+          }
+          lines = ["<?php", "// GitHub Actions tarafindan secret'lardan uretildi. Repo'ya commit etme.", "return ["]
+          for k, v in cfg.items():
+              if k == "sqlite_path":
+                  lines.append(f"    '{k}' => {v},")
+              else:
+                  lines.append(f"    '{k}' => {json.dumps(v, ensure_ascii=False)},")
+          lines.append("];")
+          open("jobpro-v2/config.php", "w").write("\n".join(lines) + "\n")
+          PY
+      - name: FTP ile jobpro-test/ klasorune yukle
+        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
+        with:
+          server: ${{ secrets.FTP_SERVER || 'ftp.atsizglobal.com' }}
+          username: ${{ secrets.FTP_USERNAME || 'taskerhidir@taskergenius.com' }}
+          password: ${{ secrets.FTP_PASSWORD }}
+          protocol: ftps
+          local-dir: ./jobpro-v2/
+          server-dir: jobpro-test/
+          exclude: |
+            **/.git*
+            **/schema.sql
+            **/README.md
+            **/config.example.php
+
+  deploy-production:
+    if: >-
+      github.ref == 'refs/heads/main' ||
+      (github.event_name == 'workflow_dispatch' && inputs.target == 'production')
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+      - name: config.php secret'lardan uret
+        env:
+          DB_HOST: ${{ secrets.DB_HOST }}
+          DB_NAME: atsizglo_jobprov2
+          DB_USER: atsizglo_jobprov2
+          DB_PASS_V2: ${{ secrets.DB_PASS_V2 }}
+          DB_PASS: ${{ secrets.DB_PASS }}
+          APP_PASSWORD: ${{ secrets.APP_PASSWORD }}
+          MIGRATE_TOKEN: ${{ secrets.MIGRATE_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import json, os, sys
+          db_pass = os.environ.get("DB_PASS_V2") or os.environ.get("DB_PASS")
+          app_pass = os.environ.get("APP_PASSWORD") or os.environ.get("MIGRATE_TOKEN")
+          missing = []
+          if not db_pass: missing.append("DB_PASS_V2 (veya DB_PASS)")
+          if not app_pass: missing.append("APP_PASSWORD (veya MIGRATE_TOKEN)")
+          if missing:
+              sys.exit("Eksik secret: " + ", ".join(missing))
+          cfg = {
+              "db_host": os.environ.get("DB_HOST") or "localhost",
+              "db_name": os.environ["DB_NAME"],
+              "db_user": os.environ["DB_USER"],
+              "db_pass": db_pass,
+              "app_password": app_pass,
+              "driver": "mysql",
+              "sqlite_path": "__DIR__ . '/jobpro-test.db'",
+          }
+          lines = ["<?php", "// GitHub Actions tarafindan secret'lardan uretildi. Repo'ya commit etme.", "return ["]
+          for k, v in cfg.items():
+              if k == "sqlite_path":
+                  lines.append(f"    '{k}' => {v},")
+              else:
+                  lines.append(f"    '{k}' => {json.dumps(v, ensure_ascii=False)},")
+          lines.append("];")
+          open("jobpro-v2/config.php", "w").write("\n".join(lines) + "\n")
+          PY
+      - name: FTP ile jobpro/ klasorune yukle
+        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
+        with:
+          server: ${{ secrets.FTP_SERVER || 'ftp.atsizglobal.com' }}
+          username: ${{ secrets.FTP_USERNAME || 'taskerhidir@taskergenius.com' }}
+          password: ${{ secrets.FTP_PASSWORD }}
+          protocol: ftps
+          local-dir: ./jobpro-v2/
+          server-dir: jobpro/
+          exclude: |
+            **/.git*
+            **/schema.sql
+            **/README.md
+            **/config.example.php
