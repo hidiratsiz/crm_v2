@@ -27,6 +27,10 @@ frameworksüz PHP (PDO) + MySQL ile yazıldı. Python prototipindeki
 2. cPanel'de MySQL veritabanı + kullanıcı açılır (veya mevcut DB kullanılır;
    tablolar `jp2_` ön ekli olduğu için eskilerle karışmaz).
 3. `schema.sql` phpMyAdmin'de çalıştırılır (jp2_ tabloları + Alex kaydı).
+   **Not (16 Ara 2026):** Giriş (login) veritabanı gerektirmez, şifre
+   config'den kontrol edilir; ama giriş sonrası tüm ekranlar DB ister.
+   schema çalıştırılmadan giriş yapılsa bile ana ekran
+   "Veritabanı hazır değil: schema.sql çalıştırılmalı" hatası gösterir.
 4. Bu klasördeki dosyalar yeni `jobpro/` altına yüklenir.
 5. `config.example.php` → `config.php` kopyalanır, gerçek DB bilgileri ve
    güçlü arayüz şifresi girilir. **config.php GitHub'a commit edilmez.**
@@ -141,5 +145,3 @@ farklı. İki çözümden biri:
    (veya yukarıdaki 2. yol). İstersen `APP_PASSWORD` da ekle.
 3. `schema.sql`'i phpMyAdmin'de `atsizglo_jobprov2` üzerinde bir kez çalıştır.
 4. Merge öncesi eski `deploy.yml`'i devre dışı bırak.
-
-<!-- Deploy tetikleme notu: 16 Ara 2026 18:36 EST, APP_PASSWORD secret'i eklendikten sonra test deploy'u yeniden calistirildi. -->

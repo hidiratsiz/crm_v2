@@ -40,13 +40,15 @@ function jp_can_job(array $auth, int $jid): bool {
     return (bool)jp_one('SELECT 1 x FROM jp2_job_partners WHERE job_id=? AND person_id=?', [$jid, $auth[1]]);
 }
 
-jp_ensure_admin_key();
 $route = $_GET['r'] ?? ('/' . trim(str_replace(dirname($_SERVER['SCRIPT_NAME']), '', parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH)), '/'));
 $route = '/' . trim($route, '/');
 $method = $_SERVER['REQUEST_METHOD'];
 $body = json_decode(file_get_contents('php://input') ?: '{}', true) ?: [];
 if (!$body && $_POST) $body = $_POST;
 
+// Giriş veritabanı gerektirmez: şifre config.php'deki app_password ile
+// karşılaştırılır. Bu yüzden login, DB'ye dokunan her şeyden ÖNCE işlenir;
+// schema.sql henüz çalıştırılmamış olsa bile giriş cevap verir.
 if ($route === '/login' && $method === 'POST') {
     $c = jp_config();
     if (($body['password'] ?? '') === $c['app_password']) {
@@ -54,7 +56,15 @@ if ($route === '/login' && $method === 'POST') {
                   ['expires' => time() + 86400 * 30, 'path' => '/', 'httponly' => true, 'samesite' => 'Lax']);
         jp_json(['ok' => true]);
     }
-    jp_json(['error' => 'şifre yanlış'], 401);
+    jp_json(['error' => 'Şifre yanlış'], 401);
+}
+
+// Diğer uçlar DB ister. Tablolar yoksa (schema.sql çalıştırılmadıysa)
+// HTML 500 yerine anlaşılır JSON hata dön.
+try {
+    jp_ensure_admin_key();
+} catch (Throwable $e) {
+    jp_json(['error' => 'Veritabanı hazır değil: schema.sql phpMyAdmin\'de çalıştırılmalı. Detay: ' . $e->getMessage()], 500);
 }
 
 $auth = jp_auth();

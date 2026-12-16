@@ -22,12 +22,15 @@ input,select{width:100%;box-sizing:border-box;padding:12px;margin:5px 0;border-r
 <div id="view"></div></div>
 <script>
 const $=id=>document.getElementById(id), fmt=n=>'$'+Number(n||0).toLocaleString('en-CA',{minimumFractionDigits:2});
-async function api(p,m='GET',b){const r=await fetch('api.php?r='+p.replace('/api',''),{method:m,headers:{'Content-Type':'application/json'},body:b?JSON.stringify(b):undefined});
- if(r.status==401){$('login').style.display='block';$('app').style.display='none'} return r.json()}
-async function login(){const r=await api('/api/login','POST',{password:$('pw').value});
- if(r.ok){$('login').style.display='none';$('app').style.display='block';show('home')}else alert(r.error)}
+async function api(p,m='GET',b){let r;try{r=await fetch('api.php?r='+p.replace('/api',''),{method:m,headers:{'Content-Type':'application/json'},body:b?JSON.stringify(b):undefined})}
+ catch(e){return{error:'Sunucuya ulaşılamadı: '+e.message}}
+ const t=await r.text();let j;try{j=JSON.parse(t)}catch(e){return{error:'Sunucu hatası ('+r.status+'): '+t.slice(0,200)}}
+ if(r.status==401&&p!='/api/login'){$('login').style.display='block';$('app').style.display='none'} return j}
+async function login(){try{const r=await api('/api/login','POST',{password:$('pw').value});
+ if(r.ok){$('login').style.display='none';$('app').style.display='block';show('home')}
+ else alert(r.error||'Şifre yanlış')}catch(e){alert('Giriş hatası: '+e.message)}}
 async function show(v){const el=$('view');
- if(v=='home'){const s=await api('/api/summary');el.innerHTML=`
+ if(v=='home'){const s=await api('/api/summary');if(s.error){el.innerHTML=`<div class="card"><b>Hata</b><p>${s.error}</p></div>`;return}el.innerHTML=`
   <div class="card"><div class="mut">Bugün net</div><div class="big ${s.today.net>=0?'pos':'neg'}">${fmt(s.today.net)}</div>
   <div class="row"><span>Hafta net</span><b>${fmt(s.week.net)}</b></div>
   <div class="row"><span>30 gün net</span><b>${fmt(s.month.net)}</b></div>
