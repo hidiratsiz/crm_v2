@@ -165,6 +165,31 @@ try {
         jp_run('UPDATE jp2_recurring SET next_due=? WHERE id=?', [$nd, $r['id']]);
         jp_json(['ok' => true, 'next_due' => $nd]);
     }
+    if ($method === 'GET' && $route === '/debts') {
+        $needFull();
+        jp_json(jp_debts());
+    }
+    if ($method === 'POST' && $route === '/debts') {
+        $needFull();
+        if (empty($body['creditor']) || !isset($body['total']) || (float)$body['total'] <= 0)
+            jp_json(['error' => 'creditor ve pozitif total gerekli'], 400);
+        $did = jp_run('INSERT INTO jp2_debts(creditor,total,description,due_date,scope,category,date)
+                       VALUES(?,?,?,?,?,?,?)',
+            [$body['creditor'], (float)$body['total'], $body['description'] ?? '',
+             $body['due_date'] ?? null, $body['scope'] ?? 'kisisel',
+             $body['category'] ?? 'borc', $body['date'] ?? jp_today()]);
+        jp_json(jp_debt_detail($did), 201);
+    }
+    if (preg_match('#^/debts/(\d+)$#', $route, $m) && $method === 'GET') {
+        $needFull();
+        $d = jp_debt_detail((int)$m[1]);
+        jp_json($d ?: ['error' => 'yok'], $d ? 200 : 404);
+    }
+    if (preg_match('#^/debts/(\d+)/pay$#', $route, $m) && $method === 'POST') {
+        $needFull();
+        $d = jp_debt_pay((int)$m[1], (float)($body['amount'] ?? 0), $body['date'] ?? null);
+        jp_json($d ?: ['error' => 'yok'], $d ? 200 : 404);
+    }
     if ($method === 'POST' && $route === '/api-keys') {
         $needFull();
         $key = 'jp_' . rtrim(strtr(base64_encode(random_bytes(24)), '+/', '-_'), '=');

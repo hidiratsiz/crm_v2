@@ -17,7 +17,8 @@ input,select{width:100%;box-sizing:border-box;padding:12px;margin:5px 0;border-r
 <div id="app" style="display:none">
 <nav><button onclick="show('home')">Ana</button><button onclick="show('jobs')">İşler</button>
 <button onclick="show('people')">Kişiler</button><button onclick="show('tx')">Gelir/Gider</button>
-<button onclick="show('rec')">Tekrarlayan</button></nav>
+<button onclick="show('rec')">Tekrarlayan</button>
+<button onclick="show('debts')">Borçlarım</button></nav>
 <div id="view"></div></div>
 <script>
 const $=id=>document.getElementById(id), fmt=n=>'$'+Number(n||0).toLocaleString('en-CA',{minimumFractionDigits:2});
@@ -31,7 +32,8 @@ async function show(v){const el=$('view');
   <div class="row"><span>Hafta net</span><b>${fmt(s.week.net)}</b></div>
   <div class="row"><span>30 gün net</span><b>${fmt(s.month.net)}</b></div>
   <div class="row"><span>Bekleyen tahsilat</span><b>${fmt(s.pending_receivable)}</b></div>
-  <div class="row"><span>Kişilere ödenecek</span><b>${fmt(s.payable_people)}</b></div></div>
+  <div class="row"><span>Kişilere ödenecek</span><b>${fmt(s.payable_people)}</b></div>
+  <div class="row"><span>Toplam kalan borç</span><b class="neg">${fmt(s.total_debt_remaining)}</b></div></div>
   <div class="card"><b>Hızlı kayıt</b><input id="q" placeholder="350 gelir Mariam">
   <button onclick="quick()">Kaydet</button></div>
   <div class="card"><b>Yaklaşan vadeler</b>${s.upcoming_recurring.map(r=>`<div class="row"><span>${r.name}</span><span>${r.next_due} ${fmt(r.amount)}</span></div>`).join('')||'<p class=mut>yok</p>'}</div>`}
@@ -68,6 +70,23 @@ async function show(v){const el=$('view');
   <button onclick="addRec()">Ekle</button></div>`+
   rs.map(r=>`<div class="card"><div class="row"><span>${r.name}</span><b>${r.next_due} ${fmt(r.amount)}</b></div>
    <button onclick="payRec(${r.id})">Ödendi işaretle</button></div>`).join('')}
+ if(v=='debts'){const ds=await api('/api/debts');
+  const tot=ds.reduce((a,d)=>a+Math.max(d.remaining,0),0);
+  el.innerHTML=`
+  <div class="card"><div class="mut">Toplam kalan borç</div><div class="big neg">${fmt(tot)}</div></div>
+  <div class="card"><b>Yeni borç</b><input id="dc" placeholder="Kime (Fazlı, Canadian Tire)">
+  <input id="dt" type="number" step="0.01" placeholder="Toplam borç $">
+  <input id="dd" placeholder="Açıklama (opsiyonel)">
+  <label class="mut">Vade (opsiyonel)</label><input id="ddue" type="date">
+  <select id="dscope"><option value="kisisel">Kişisel</option><option value="is">İş</option></select>
+  <button onclick="addDebt()">Borç ekle</button></div>`+
+  ds.map(d=>`<div class="card"><b>${d.creditor}</b> <span class=mut>${d.status=='kapandi'?'kapandı':'açık'}${d.due_date?' · vade '+d.due_date:''}${d.overdue?' · GECİKMİŞ':''}</span>
+   ${d.description?`<div class="mut">${d.description}</div>`:''}
+   <div class="row"><span>Toplam / ödenen / kalan</span><b>${fmt(d.total)} / ${fmt(d.paid)} / ${fmt(d.remaining)}</b></div>
+   ${d.remaining>0?`<input id="pay${d.id}" type="number" step="0.01" placeholder="Ödeme tutarı $">
+   <button onclick="payDebt(${d.id})">Ödeme yap</button>`:''}
+   ${d.payments.map(x=>`<div class="row"><span>${x.date} ödeme</span><span>${fmt(x.amount)}</span></div>`).join('')}
+   </div>`).join('')}
 }
 async function quick(){await api('/api/quick','POST',{text:$('q').value});show('home')}
 async function addJob(){await api('/api/jobs','POST',{title:$('jt').value,customer:$('jc').value,total:$('jtot').value});show('jobs')}
@@ -76,5 +95,7 @@ async function addPerson(){await api('/api/people','POST',{name:$('pn').value,ro
 async function addTx(){await api('/api/transactions','POST',{type:$('tt').value,scope:$('ts').value,description:$('td').value,amount:$('ta').value,job_id:$('tjob').value||null,receivable:$('trec').checked});show('tx')}
 async function addRec(){await api('/api/recurring','POST',{name:$('rn').value,amount:$('ra').value,next_due:$('rd').value,interval_days:$('ri').value});show('rec')}
 async function payRec(id){await api('/api/recurring/'+id+'/paid','POST',{});show('rec')}
+async function addDebt(){const r=await api('/api/debts','POST',{creditor:$('dc').value,total:$('dt').value,description:$('dd').value,due_date:$('ddue').value||null,scope:$('dscope').value});if(r.error)alert(r.error);show('debts')}
+async function payDebt(id){const r=await api('/api/debts/'+id+'/pay','POST',{amount:$('pay'+id).value});if(r.error)alert(r.error);show('debts')}
 api('/api/summary').then(s=>{if(!s.error){$('login').style.display='none';$('app').style.display='block';show('home')}})
 </script></body></html>

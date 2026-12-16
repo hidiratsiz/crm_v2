@@ -2,7 +2,7 @@
 // JobPro v2 ortak kütüphane. Framework yok, PDO (MySQL; testte SQLite).
 declare(strict_types=1);
 
-const JP_CATEGORIES = ['malzeme','benzin','yemek','reklam','kart','araba','ev','ortak payi','yevmiye','platform','diger'];
+const JP_CATEGORIES = ['malzeme','benzin','yemek','reklam','kart','araba','ev','ortak payi','yevmiye','platform','borc','diger'];
 
 function jp_config(): array {
     $f = __DIR__ . '/config.php';
@@ -97,6 +97,47 @@ function jp_person_balance(int $pid): ?array {
     return $p;
 }
 
+function jp_debt_detail(int $did): ?array {
+    $d = jp_one('SELECT * FROM jp2_debts WHERE id=?', [$did]);
+    if (!$d) return null;
+    $payments = jp_rows('SELECT * FROM jp2_debt_payments WHERE debt_id=? ORDER BY date,id', [$did]);
+    $paid = 0;
+    foreach ($payments as $x) $paid += (float)$x['amount'];
+    $remaining = jp_money((float)$d['total'] - $paid);
+    $d['id'] = (int)$d['id']; $d['total'] = (float)$d['total'];
+    $d += ['paid' => jp_money($paid), 'remaining' => $remaining,
+           'payments' => $payments,
+           'overdue' => $d['due_date'] && $d['due_date'] < jp_today() && $remaining > 0];
+    if ($remaining <= 0 && $d['status'] !== 'kapandi') {
+        jp_run("UPDATE jp2_debts SET status='kapandi' WHERE id=?", [$did]);
+        $d['status'] = 'kapandi';
+    }
+    return $d;
+}
+
+function jp_debts(): array {
+    $out = [];
+    foreach (jp_rows('SELECT id FROM jp2_debts ORDER BY (status=\'kapandi\'), due_date IS NULL, due_date, id') as $r)
+        $out[] = jp_debt_detail((int)$r['id']);
+    return $out;
+}
+
+function jp_debt_pay(int $did, float $amount, ?string $date = null): ?array {
+    $d = jp_debt_detail($did);
+    if (!$d) return null;
+    if ($amount <= 0) throw new InvalidArgumentException('tutar pozitif olmalı');
+    if ($amount > $d['remaining'] + 0.005)
+        throw new InvalidArgumentException('ödeme kalan borçtan fazla: ' . $d['remaining']);
+    $date = $date ?: jp_today();
+    $tid = jp_run("INSERT INTO jp2_transactions(date,type,scope,category,description,amount,source)
+                   VALUES(?,'expense',?,?,?,?,'debt-payment')",
+                  [$date, $d['scope'] ?: 'kisisel', $d['category'] ?: 'borc',
+                   'Borç ödemesi: ' . $d['creditor'], $amount]);
+    jp_run('INSERT INTO jp2_debt_payments(debt_id,transaction_id,date,amount) VALUES(?,?,?,?)',
+           [$did, $tid, $date, $amount]);
+    return jp_debt_detail($did);
+}
+
 function jp_summary(): array {
     $net = function (int $days): array {
         $since = date('Y-m-d', strtotime('-' . ($days - 1) . ' days'));
@@ -114,8 +155,13 @@ function jp_summary(): array {
                         jp_rows('SELECT id FROM jp2_people WHERE id!=1'));
     $payable = 0;
     foreach ($people as $p) $payable += max($p['balance'], 0);
+    $debts = jp_debts();
+    $debtRemaining = 0;
+    foreach ($debts as $d) $debtRemaining += max($d['remaining'], 0);
     return [
         'today' => $net(1), 'week' => $net(7), 'month' => $net(30),
+        'total_debt_remaining' => jp_money($debtRemaining),
+        'debts' => $debts,
         'pending_receivable' => jp_money($pending),
         'receivable_flagged' => jp_money(jp_one('SELECT COALESCE(SUM(amount),0) s FROM jp2_transactions WHERE receivable=1')['s']),
         'payable_people' => jp_money($payable),

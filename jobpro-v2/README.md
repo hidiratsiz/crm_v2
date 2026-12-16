@@ -12,6 +12,8 @@ frameworksüz PHP (PDO) + MySQL ile yazıldı. Python prototipindeki
 - Gelir/gider: iş/kişisel, işe bağlı/işsiz, kategori, müşteriden alınacak
   bayrağı, kısmi ödeme
 - Tekrarlayanlar + vade listesi, "ödendi" akışı
+- Borçlarım: kime ne kadar borç, vade/gecikme, kısmi ödeme (ödeme gider
+  işlenir, kalan otomatik azalır, bitince kapanır); ana ekranda toplam kalan
 - Ana ekran: bugün/hafta/30 gün net, bekleyen tahsilat, kişilere ödenecek
 - Hızlı kayıt: `350 gelir Mariam`
 - Ajan API'si: anahtarlı REST, kişi bazlı yetki (ortak ajanı sadece ortak
@@ -54,6 +56,9 @@ Adres biçimi: `api.php?r=/summary` — .htaccess ile `/api/summary` de olur.
 | `GET/POST /recurring`, `POST /recurring/<id>/paid` | tekrarlayanlar |
 | `POST /api-keys` | yeni anahtar; kişi bazlı: `{"label":"ortak ajanı","person_id":2}`, tam yetki: `{"full":true}` |
 | `POST /import-ledger` | `{"csv":"..."}` defter aktarımı |
+| `GET/POST /debts` | borç listesi (toplam/ödenen/kalan/vade/gecikme) / yeni borç `{"creditor":"Fazlı","total":700}` |
+| `GET /debts/<id>` | borç detayı + ödemeler |
+| `POST /debts/<id>/pay` | `{"amount":200}` kısmi ödeme; gider işlenir, kalan azalır |
 
 Başka ajana devir: admin anahtarını ona ver, kaldığın yerden devam eder.
 Veri programda durur, ajana bağlı değilsin.
@@ -66,3 +71,22 @@ Veri programda durur, ajana bağlı değilsin.
 - Arayüzde ortaklı iş açma ve kişiye ödeme formu yok (API'den yapılır).
 - Vade bildirimi yok; vadeler ana ekranda listelenir.
 - Tekrarlayanlar elle girilir.
+
+## Borçlarım — başlangıç örnekleri (Alex onayıyla eklenir, otomatik seed yok)
+```bash
+# Fazlı $700
+curl -X POST "$BASE/api.php?r=/debts" -H "X-Api-Key: $KEY" -H 'Content-Type: application/json' \
+  -d '{"creditor":"Fazlı","total":700,"description":"Arkadaş borcu"}'
+# İsimsiz arkadaş $300
+curl -X POST "$BASE/api.php?r=/debts" -H "X-Api-Key: $KEY" -H 'Content-Type: application/json' \
+  -d '{"creditor":"Arkadaş","total":300,"description":"Arkadaş borcu"}'
+# Canadian Tire kart minimumu $523,26 (gecikmiş, vade 15 Ara 2026)
+curl -X POST "$BASE/api.php?r=/debts" -H "X-Api-Key: $KEY" -H 'Content-Type: application/json' \
+  -d '{"creditor":"Canadian Tire","total":523.26,"description":"Kart minimumu","due_date":"2026-12-15","category":"kart"}'
+# TD Visa minimumu $130,70 (vade 21 Ara 2026)
+curl -X POST "$BASE/api.php?r=/debts" -H "X-Api-Key: $KEY" -H 'Content-Type: application/json' \
+  -d '{"creditor":"TD Visa","total":130.70,"description":"Kart minimumu","due_date":"2026-12-21","category":"kart"}'
+# Ödeme örneği (kısmi): 1 no'lu borca $200
+curl -X POST "$BASE/api.php?r=/debts/1/pay" -H "X-Api-Key: $KEY" -H 'Content-Type: application/json' \
+  -d '{"amount":200}'
+```

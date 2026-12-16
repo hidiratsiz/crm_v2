@@ -71,5 +71,25 @@ CREATE TABLE IF NOT EXISTS jp2_api_keys (
   full_access TINYINT DEFAULT 0
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+CREATE TABLE IF NOT EXISTS jp2_debts (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  creditor VARCHAR(200) NOT NULL,                    -- kime borçlu (kişi/kurum)
+  total DECIMAL(12,2) NOT NULL,                      -- toplam borç
+  description VARCHAR(500) DEFAULT '',
+  due_date DATE NULL,                                -- vade (opsiyonel)
+  scope VARCHAR(10) DEFAULT 'kisisel',               -- is|kisisel (ödeme gideri)
+  category VARCHAR(40) DEFAULT 'borc',
+  status VARCHAR(20) DEFAULT 'acik',                 -- acik|kapandi
+  date DATE NULL                                     -- borcun açıldığı tarih
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS jp2_debt_payments (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  debt_id INT NOT NULL,
+  transaction_id INT NULL,                           -- gider kaydı
+  date DATE NULL,
+  amount DECIMAL(12,2) NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
 INSERT INTO jp2_people (id, name, role) VALUES (1, 'Alex', 'owner')
   ON DUPLICATE KEY UPDATE name = name;
