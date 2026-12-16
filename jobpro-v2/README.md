@@ -91,13 +91,22 @@ curl -X POST "$BASE/api.php?r=/debts/1/pay" -H "X-Api-Key: $KEY" -H 'Content-Typ
   -d '{"amount":200}'
 ```
 
-## GitHub Actions deploy (16 Ara 2026)
+## GitHub Actions deploy (16 Ara 2026, eski secret'lar)
 Workflow: `.github/workflows/deploy-jobpro-v2.yml`
 - `jobpro-v2` dalına push → FTP (ftps) ile `jobpro-test/` klasörüne deploy.
-- `main`'e merge/push → FTP ile `jobpro/` klasörüne deploy. Canlı iş
-  `production-v2` environment'ına bağlıdır; merge'den önce
-  Settings > Environments > production-v2 altında **Required reviewers
-  (Alex)** tanımlanmalıdır, yoksa merge anında deploy başlar.
+- `main`'e merge/push → FTP ile `jobpro/` klasörüne deploy.
+  **Merge = Alex onayı; onaysız merge yapılmaz.**
+- **Alex kararı: eski secret'lar kullanılır.** İki iş de mevcut
+  `production` environment'ına bağlıdır; yeni environment açılmaz.
+  FTP bilgileri eski secret'lardan gelir: `FTP_SERVER`, `FTP_USERNAME`,
+  `FTP_PASSWORD`. `DB_HOST` de eski secret.
+  - Not: `production` environment'ında Required reviewers veya
+    deployment-branch kısıtı varsa test deploy da onay bekleyebilir ya da
+    dal kısıtına takılabilir. Settings > Environments > production
+    kontrol edilmeli.
+- Yeni veritabanı farklı olduğu için `DB_NAME`/`DB_USER` secret'ları
+  **kullanılmaz** (onlar eski DB'yi gösterir); workflow'da sabit yazılır:
+  `atsizglo_jobprov2` / `atsizglo_jobprov2`.
 - `config.php` workflow'da secret'lardan üretilir, repo'ya commit edilmez.
   `schema.sql`, `README.md`, `config.example.php` deploy'a dahil değildir
   (şema phpMyAdmin'de bir kez çalıştırılır).
@@ -105,27 +114,30 @@ Workflow: `.github/workflows/deploy-jobpro-v2.yml`
   hâlâ çalışır ve eski kodu canlıya yükler. Merge öncesi o workflow
   devre dışı bırakılmalı/güncellenmelidir.
 
-### Secret'lar
-Eski workflow (`deploy.yml`) `production` environment secret'larını
-kullanıyor: `FTP_SERVER`, `FTP_USERNAME`, `FTP_PASSWORD`,
-`FTP_DEPLOY_DIR`, `APP_URL`, `APP_TIMEZONE`, `APP_ROOT_PATH`, `DB_HOST`,
-`DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASS`, `MIGRATE_TOKEN`,
-`GEMINI_API_KEY`, `GEMINI_MODEL`, `AI_PROVIDER`. Environment secret'ları
-başka environment'dan okunamaz; değerler görülemez/kopyalanamaz.
+### Kalan tek çakışma: yeni DB kullanıcısının şifresi
+Yeni kullanıcı `atsizglo_jobprov2` şifresi eski `DB_PASS` secret'ından
+farklı. İki çözümden biri:
+1. **Tek yeni secret (önerilen):** `production` environment'ına
+   `DB_PASS_V2` adında secret ekle, değeri yeni kullanıcının şifresi
+   (bilinmiyorsa cPanel > MySQL Databases'ten resetleyip o değeri gir).
+   Workflow `DB_PASS_V2` varsa onu, yoksa eski `DB_PASS`'i kullanır.
+2. **Sıfır yeni secret:** cPanel'de `atsizglo_jobprov2` kullanıcısının
+   şifresini eski `DB_PASS` değeriyle aynı yap. (Secret değeri GitHub'da
+   görünmez; şifreyi biliyorsan bu yol çalışır, bilmiyorsan 1. yol.)
 
-Yeni workflow için Alex'in yapması gerekenler:
-1. Settings > Environments altında `jobpro-test` ve `production-v2`
-   environment'larını aç; `production-v2`'ye Required reviewers ekle.
-2. Her iki environment'a şu secret'ları gir:
-   - `FTP_PASSWORD` — taskerhidir@taskergenius.com FTP şifresi
-     (bilinmiyorsa cPanel > FTP Accounts'tan resetle).
-     `FTP_SERVER`/`FTP_USERNAME` opsiyonel; boşsa workflow
-     ftp.atsizglobal.com / taskerhidir@taskergenius.com kullanır.
-   - `DB_NAME` = `atsizglo_jobprov2`
-   - `DB_USER` = `atsizglo_jobprov2`
-   - `DB_PASSWORD` — bu kullanıcının şifresi (bilinmiyorsa cPanel >
-     MySQL Databases'ten resetle; eski workflow'daki adı `DB_PASS` idi,
-     yeni workflow `DB_PASSWORD` bekler).
-   - `APP_PASSWORD` — arayüz giriş şifresi, güçlü bir şifre seç.
-   - `DB_HOST` opsiyonel; boşsa `localhost`.
+### Arayüz şifresi (APP_PASSWORD)
+- `APP_PASSWORD` secret'ı girilirse arayüz şifresi o olur (önerilen,
+  tek yeni secret daha).
+- Girilmezse workflow mevcut `MIGRATE_TOKEN` secret'ını arayüz şifresi
+  olarak kullanır; böylece sıfır yeni secret ile de çalışır ama giriş
+  şifren migrate token'ınla aynı olur.
+
+### Alex'in hâlâ yapması gereken minimum şeyler
+1. Workflow dosyasını GitHub'a ekle (Deli'nin GitHub App'inde workflows
+   yazma izni yok): repo > `jobpro-v2` dalı > `.github/workflows/`
+   altına `deploy-jobpro-v2.yml` dosyasını web arayüzünden oluştur/yapıştır.
+   (Alternatif: GitHub App'e workflows izni ver, Deli push etsin.)
+2. `production` environment'ına `DB_PASS_V2` secret'ını ekle
+   (veya yukarıdaki 2. yol). İstersen `APP_PASSWORD` da ekle.
 3. `schema.sql`'i phpMyAdmin'de `atsizglo_jobprov2` üzerinde bir kez çalıştır.
+4. Merge öncesi eski `deploy.yml`'i devre dışı bırak.
