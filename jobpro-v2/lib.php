@@ -54,7 +54,7 @@ function jp_money($v): float { return round((float)$v, 2); }
 function jp_job_detail(int $jid): ?array {
     $j = jp_one('SELECT * FROM jp2_jobs WHERE id=?', [$jid]);
     if (!$j) return null;
-    $tx = jp_rows('SELECT * FROM jp2_transactions WHERE job_id=? ORDER BY date,id', [$jid]);
+    $tx = jp_rows('SELECT * FROM jp2_transactions WHERE job_id=? ORDER BY date IS NULL,date DESC,id DESC', [$jid]);
     $received = 0; $expenses = 0;
     foreach ($tx as $t) {
         if ($t['type'] === 'income') $received += (float)$t['amount'];
@@ -74,7 +74,7 @@ function jp_job_detail(int $jid): ?array {
     unset($p);
     $times = jp_rows(
         'SELECT jt.*,p.name FROM jp2_job_time jt JOIN jp2_people p ON p.id=jt.person_id
-         WHERE jt.job_id=? ORDER BY jt.date', [$jid]);
+         WHERE jt.job_id=? ORDER BY jt.date IS NULL,jt.date DESC,jt.id DESC', [$jid]);
     $alexHours = 0; $alexShare = $profit;
     foreach ($times as $t) if ((int)$t['person_id'] === 1) $alexHours += (float)$t['hours'];
     foreach ($partners as $p) if ($p['id'] === 1) $alexShare = $p['share_amount'];
@@ -100,6 +100,29 @@ function jp_person_balance(int $pid): ?array {
     if (!$p) return null;
     // Eski aktarımda müşteri rolü "musteri" yazıldı; API'de tek biçime çevir.
     if ($p['role'] === 'musteri') $p['role'] = 'customer';
+
+    // Kişiler tablosunda açılış tarihi yok; kartta gösterilecek tarih,
+    // kişiye bağlı en yeni iş/kayıt/saat/borç tarihidir.
+    $activityDates = [];
+    $activityQueries = [
+        ['SELECT MAX(date) d FROM jp2_transactions WHERE person_id=?', [$pid]],
+        ['SELECT MAX(date) d FROM jp2_job_time WHERE person_id=?', [$pid]],
+        ['SELECT MAX(j.date) d FROM jp2_job_partners jp JOIN jp2_jobs j ON j.id=jp.job_id WHERE jp.person_id=?', [$pid]],
+        ['SELECT MAX(date) d FROM jp2_jobs WHERE LOWER(TRIM(customer)) = LOWER(TRIM(?))', [$p['name']]],
+        ['SELECT MAX(date) d FROM jp2_debts WHERE LOWER(TRIM(creditor)) = LOWER(TRIM(?))', [$p['name']]],
+    ];
+    if ($p['role'] === 'owner') {
+        $activityQueries[] = ['SELECT MAX(date) d FROM jp2_transactions', []];
+        $activityQueries[] = ['SELECT MAX(date) d FROM jp2_jobs', []];
+        $activityQueries[] = ['SELECT MAX(date) d FROM jp2_debts', []];
+    }
+    foreach ($activityQueries as [$q, $args]) {
+        $d = jp_one($q, $args)['d'] ?? null;
+        if ($d) $activityDates[] = $d;
+    }
+    rsort($activityDates, SORT_STRING);
+    $p['date'] = $activityDates[0] ?? null;
+    $p['last_activity_date'] = $p['date'];
 
     $incomeTotal = (float)(jp_one(
         "SELECT COALESCE(SUM(amount),0) s FROM jp2_transactions WHERE person_id=? AND type='income'",
@@ -192,7 +215,7 @@ function jp_person_balance(int $pid): ?array {
 function jp_debt_detail(int $did): ?array {
     $d = jp_one('SELECT * FROM jp2_debts WHERE id=?', [$did]);
     if (!$d) return null;
-    $payments = jp_rows('SELECT * FROM jp2_debt_payments WHERE debt_id=? ORDER BY date,id', [$did]);
+    $payments = jp_rows('SELECT * FROM jp2_debt_payments WHERE debt_id=? ORDER BY date IS NULL,date DESC,id DESC', [$did]);
     $paid = 0;
     foreach ($payments as $x) $paid += (float)$x['amount'];
     $remaining = jp_money((float)$d['total'] - $paid);
@@ -214,7 +237,7 @@ function jp_debt_detail(int $did): ?array {
 
 function jp_debts(): array {
     $out = [];
-    foreach (jp_rows('SELECT id FROM jp2_debts ORDER BY (status=\'kapandi\'), due_date IS NULL, due_date, id') as $r)
+    foreach (jp_rows('SELECT id FROM jp2_debts ORDER BY date IS NULL,date DESC,id DESC') as $r)
         $out[] = jp_debt_detail((int)$r['id']);
     return $out;
 }
@@ -274,18 +297,26 @@ function jp_delete_transaction(int $tid): bool {
 function jp_summary(): array {
     $net = function (int $days): array {
         $since = date('Y-m-d', strtotime('-' . ($days - 1) . ' days'));
+        $today = jp_today();
+        // Ana sayfada gider yalnızca iş gideridir; kişisel ve belirsiz
+        // kapsamlı giderler dönem toplamına girmez.
         $r = jp_one(
             "SELECT COALESCE(SUM(CASE WHEN type='income' THEN amount ELSE 0 END),0) i,
-                    COALESCE(SUM(CASE WHEN type='expense' THEN amount ELSE 0 END),0) e
-             FROM jp2_transactions WHERE date>=? AND date<=?", [$since, jp_today()]);
-        return ['income' => jp_money($r['i']), 'expense' => jp_money($r['e']),
-                'net' => jp_money((float)$r['i'] - (float)$r['e'])];
+                    COALESCE(SUM(CASE WHEN type='expense' AND scope='is' THEN amount ELSE 0 END),0) e
+             FROM jp2_transactions WHERE date>=? AND date<=?", [$since, $today]);
+        return ['income' => jp_money($r['i']),
+                'expense' => jp_money($r['e']),
+                'business_expense' => jp_money($r['e']),
+                'expense_scope' => 'is',
+                'net' => jp_money((float)$r['i'] - (float)$r['e']),
+                'from' => $since, 'to' => $today, 'days' => $days];
     };
     $pending = 0;
     foreach (jp_rows("SELECT id FROM jp2_jobs WHERE status='acik'") as $j)
         $pending += max(jp_job_detail((int)$j['id'])['remaining'], 0);
     $people = array_map(fn($p) => jp_person_balance((int)$p['id']),
                         jp_rows('SELECT id FROM jp2_people WHERE id!=1'));
+    usort($people, fn($a, $b) => [($b['date'] ?? ''), $b['id']] <=> [($a['date'] ?? ''), $a['id']]);
     $payable = 0;
     // Müşterinin kalanı tahsilattır, kişilere ödenecek değildir.
     foreach ($people as $p)

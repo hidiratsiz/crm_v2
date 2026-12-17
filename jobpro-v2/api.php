@@ -99,7 +99,7 @@ try {
 
     if ($method === 'GET' && $route === '/jobs') {
         $out = [];
-        foreach (jp_rows('SELECT id FROM jp2_jobs ORDER BY id DESC') as $j)
+        foreach (jp_rows('SELECT id FROM jp2_jobs ORDER BY date IS NULL,date DESC,id DESC') as $j)
             if (jp_can_job($auth, (int)$j['id'])) $out[] = jp_job_detail((int)$j['id']);
         jp_json($out);
     }
@@ -168,7 +168,9 @@ try {
     }
     if ($method === 'GET' && $route === '/people') {
         if (!$full) { $pb = jp_person_balance((int)$auth[1]); jp_json($pb ? [$pb] : []); }
-        jp_json(array_map(fn($p) => jp_person_balance((int)$p['id']), jp_rows('SELECT id FROM jp2_people')));
+        $people = array_map(fn($p) => jp_person_balance((int)$p['id']), jp_rows('SELECT id FROM jp2_people'));
+        usort($people, fn($a, $b) => [($b['date'] ?? ''), $b['id']] <=> [($a['date'] ?? ''), $a['id']]);
+        jp_json($people);
     }
     if ($method === 'POST' && $route === '/people') {
         $needFull();
@@ -208,7 +210,7 @@ try {
     }
     if ($method === 'GET' && $route === '/transactions') {
         $needFull();
-        jp_json(jp_rows('SELECT * FROM jp2_transactions ORDER BY date DESC,id DESC LIMIT 200'));
+        jp_json(jp_rows('SELECT * FROM jp2_transactions ORDER BY date IS NULL,date DESC,id DESC'));
     }
     if ($method === 'POST' && $route === '/transactions') {
         $jid = $body['job_id'] ?? null;
@@ -255,14 +257,14 @@ try {
     }
     if ($method === 'GET' && $route === '/recurring') {
         $needFull();
-        jp_json(jp_rows('SELECT * FROM jp2_recurring ORDER BY next_due'));
+        jp_json(jp_rows('SELECT * FROM jp2_recurring ORDER BY next_due IS NULL,next_due DESC,id DESC'));
     }
     if ($method === 'POST' && $route === '/recurring') {
         $needFull();
         $rid = jp_run('INSERT INTO jp2_recurring(name,amount,category,scope,interval_days,next_due)
                        VALUES(?,?,?,?,?,?)',
             [$body['name'], (float)$body['amount'], $body['category'] ?? 'diger',
-             $body['scope'] ?? 'kisisel', (int)($body['interval_days'] ?? 30), $body['next_due']]);
+             $body['scope'] ?? 'kisisel', (int)($body['interval_days'] ?? 30), $body['next_due'] ?? null]);
         jp_json(['id' => $rid], 201);
     }
     if (preg_match('#^/recurring/(\d+)$#', $route, $m) && $method === 'GET') {

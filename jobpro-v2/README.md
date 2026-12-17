@@ -17,14 +17,18 @@ frameworksüz PHP (PDO) + MySQL ile yazıldı. Python prototipindeki
 - Tekrarlayanlar + vade listesi, "ödendi" akışı
 - Borçlarım: kime ne kadar borç, vade/gecikme, kısmi ödeme (ödeme gider
   işlenir, kalan otomatik azalır, bitince kapanır); ana ekranda toplam kalan
-- Ana ekran: bugün/hafta/30 gün net, bekleyen tahsilat, kişilere ödenecek
+- Ana ekran: bugün/son 1 hafta/son 1 ay gelir, yalnızca iş gideri ve net
+  (kişisel/belirsiz giderler hariç), bekleyen tahsilat, kişilere ödenecek
 - Hızlı kayıt: `350 gelir Mariam`
 - Ajan API'si: anahtarlı REST, kişi bazlı yetki (ortak ajanı sadece ortak
   olduğu işleri görür/girer, kişisel kayıtları göremez)
 - Türkçe telefon arayüzü, şifreli giriş
 - Listeleme + düzenleme + silme: borçlar, işler, kişiler, gelir/gider,
   tekrarlayanlar (silmede onay sorulur; bağlı kayıtlar tutarlı temizlenir,
-  Alex silinemez). Ana ekran vadeleri borç + tekrarlayan birlikte gösterir.
+  Alex silinemez). Tüm kartlarda tarih görünür ve listeler tarihe göre
+  en yeni üstte sıralanır; kişilerde tarih son bağlı işlem, tekrarlayanlarda
+  sonraki vade tarihidir. Ana ekran vadeleri borç + tekrarlayan birlikte,
+  en yakın vade üstte gösterir.
 
 ## Kurulum (Bluehost, Alex onayıyla)
 1. **Eski program yedeğe alınır, silinmez:** mevcut `jobpro/` klasörü
@@ -55,7 +59,7 @@ Adres biçimi: `api.php?r=/summary` — .htaccess ile `/api/summary` de olur.
 
 | Uç | Açıklama |
 |---|---|
-| `GET /summary` | bugün/hafta/30 gün net, tahsilat, ödenecek, vadeler (tam yetki) |
+| `GET /summary` | bugün/son 7 gün/son 30 gün gelir + yalnızca iş gideri (`business_expense`) + net, tahsilat, ödenecek, vadeler (tam yetki) |
 | `GET/POST /jobs` | iş listesi / yeni iş. Ortaklı: `"partners":[{"person_id":2,"share_pct":50},{"person_id":1,"share_pct":50}]` |
 | `GET /jobs/<id>` | toplam/alınan/kalan, masraf, kâr, paylar, Alex saati + saatlik |
 | `POST /jobs/<id>/time` | `{"person_id":1,"date":"2026-12-16","start":"09:00","end":"17:00"}` veya çalışan `{"person_id":3,"days":1}` / `{"hours":6}` |
