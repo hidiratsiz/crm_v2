@@ -94,25 +94,27 @@ async function renderTxList(){const box=$('txlist');if(!box)return;
  const ts=await api('/api/transactions'+(q.toString()?'?'+q.toString():''));
  if(ts.error){box.innerHTML=`<div class="card">${esc(ts.error)}</div>`;return}
  const sum=f=>ts.filter(f).reduce((a,t)=>a+Number(t.amount),0);
- const inc=sum(t=>t.type=='income'),
+ const inc=sum(t=>t.type=='income'), loanIn=sum(t=>t.type=='borc_giris'),
   be=sum(t=>t.type=='expense'&&t.scope=='is'),
   pe=sum(t=>t.type=='expense'&&t.scope=='kisisel'),
   ue=sum(t=>t.type=='expense'&&t.scope!='is'&&t.scope!='kisisel');
  const net=inc-be-pe-ue;
  const sections=[['Gelirler',ts.filter(t=>t.type=='income')],
+  ['Borç girişleri (gelir değil)',ts.filter(t=>t.type=='borc_giris')],
   ['İş giderleri',ts.filter(t=>t.type=='expense'&&t.scope=='is')],
   ['Özel giderler',ts.filter(t=>t.type=='expense'&&t.scope=='kisisel')],
   ['Belirsiz giderler',ts.filter(t=>t.type=='expense'&&t.scope!='is'&&t.scope!='kisisel')]];
  const txCard=t=>`<div class="txrow">
    <div class="top"><span>${esc(t.description)||'(açıklama yok)'}</span>
-   <b class="${t.type=='income'?'pos':'neg'}">${t.type=='income'?'+':'-'}${fmt(t.amount)}</b></div>
-   <div class="mut">${fmtDate(t.date)} · ${scopeLabel(t.scope)}${t.job_id?' · iş#'+t.job_id:''}${t.receivable==1?' · alınacak':''}</div>
+   <b class="${t.type=='income'?'pos':t.type=='borc_giris'?'':'neg'}">${t.type=='expense'?'-':'+'}${fmt(t.amount)}</b></div>
+   <div class="mut">${fmtDate(t.date)} · ${t.type=='borc_giris'?'Borç girişi (gelir değil) · ':''}${scopeLabel(t.scope)}${t.job_id?' · iş#'+t.job_id:''}${t.receivable==1?' · alınacak':''}</div>
    ${btns('et'+t.id,`del('/api/transactions/${t.id}','Bu kayıt','tx')`)}
    <div class="editbox" id="et${t.id}"><b>Kaydı düzenle</b>
    <label class="flabel">Tarih</label><input id="etd${t.id}" type="date" value="${t.date||''}">
    <div class="grid2">
    <select id="ett${t.id}"><option value="income" ${t.type=='income'?'selected':''}>Gelir</option>
-   <option value="expense" ${t.type=='expense'?'selected':''}>Gider</option></select>
+   <option value="expense" ${t.type=='expense'?'selected':''}>Gider</option>
+   <option value="borc_giris" ${t.type=='borc_giris'?'selected':''}>Borç girişi</option></select>
    <select id="ets${t.id}"><option value="is" ${t.scope=='is'?'selected':''}>İş</option>
    <option value="kisisel" ${t.scope=='kisisel'?'selected':''}>Özel</option>
    <option value="belirsiz" ${t.scope=='belirsiz'?'selected':''}>Belirsiz</option></select></div>
@@ -125,6 +127,7 @@ async function renderTxList(){const box=$('txlist');if(!box)return;
  box.innerHTML=`
   <div class="card"><b>Toplamlar</b> <span class="mut">(${ts.length} kayıt)</span>
   <div class="row"><span>Gelir</span><b class="pos">${fmt(inc)}</b></div>
+  ${loanIn>0?`<div class="row"><span>Borç girişi (gelire katılmaz)</span><b>${fmt(loanIn)}</b></div>`:''}
   <div class="row"><span>İş gideri</span><b class="neg">${fmt(be)}</b></div>
   <div class="row"><span>Özel gider</span><b class="neg">${fmt(pe)}</b></div>
   ${ue>0?`<div class="row"><span>Belirsiz gider</span><b class="neg">${fmt(ue)}</b></div>`:''}
@@ -156,6 +159,7 @@ async function show(v){curView=v;const el=$('view');
   const period=(label,p)=>`<div style="margin-top:12px"><b>${label}</b>
    <span class="mut">${fmtDate(p.from)}${p.from!=p.to?' – '+fmtDate(p.to):''}</span>
    <div class="row"><span>Gelir</span><b class="pos">${fmt(p.income)}</b></div>
+   ${p.loan_in>0?`<div class="row"><span>Borç girişi (gelire katılmaz)</span><b>${fmt(p.loan_in)}</b></div>`:''}
    <div class="row"><span>İş gideri</span><b class="neg">${fmt(p.business_expense??p.expense)}</b></div>
    <div class="row"><span>Net</span><b class="${p.net>=0?'pos':'neg'}">${fmt(p.net)}</b></div></div>`;
   const cm=s.current_month||{income:0,business_expense:0,personal_expense:0,uncertain_expense:0,net:0,groups:[],from:todayStr()};
@@ -165,6 +169,7 @@ async function show(v){curView=v;const el=$('view');
   el.innerHTML=`
   <div class="card"><div class="mut">Bu ay</div><div class="big">${mName}</div>
   <div class="row"><span>Gelir</span><b class="pos">${fmt(cm.income)}</b></div>
+  ${cm.loan_in>0?`<div class="row"><span>Borç girişi (gelire katılmaz)</span><b>${fmt(cm.loan_in)}</b></div>`:''}
   <div class="row"><span>İş giderleri</span><b class="neg">${fmt(cm.business_expense)}</b></div>
   ${groupRows('is')}
   <div class="row"><span>Özel giderler</span><b class="neg">${fmt(cm.personal_expense)}</b></div>
@@ -238,7 +243,7 @@ async function show(v){curView=v;const el=$('view');
   <div class="btns"><button class="ghost" onclick="tog('txform')">Ayrıntılı yeni kayıt</button></div></div>
   <div class="card" id="txform" style="display:none"><b>Yeni kayıt</b><label class="flabel">Tarih</label><input id="tdate" type="date" value="${todayStr()}">
   <div class="grid2">
-  <select id="tt"><option value="expense">Gider</option><option value="income">Gelir</option></select>
+  <select id="tt"><option value="expense">Gider</option><option value="income">Gelir</option><option value="borc_giris">Borç girişi</option></select>
   <select id="tscope"><option value="is">İş</option><option value="kisisel">Özel</option><option value="belirsiz">Belirsiz</option></select></div>
   <input id="td" placeholder="Açıklama (benzin, yemek, Home Depot...)">
   <select id="tcat">${catOptions('otomatik',true)}</select>
@@ -265,7 +270,8 @@ async function show(v){curView=v;const el=$('view');
    <select id="ftype" onchange="txF.type=this.value;renderTxList()">
     <option value="" ${!txF.type?'selected':''}>Gelir + gider</option>
     <option value="income" ${txF.type=='income'?'selected':''}>Sadece gelir</option>
-    <option value="expense" ${txF.type=='expense'?'selected':''}>Sadece gider</option></select></div>
+    <option value="expense" ${txF.type=='expense'?'selected':''}>Sadece gider</option>
+    <option value="borc_giris" ${txF.type=='borc_giris'?'selected':''}>Sadece borç girişleri</option></select></div>
   <select id="fcat" onchange="txF.category=this.value;renderTxList()">
    <option value="" ${!txF.category?'selected':''}>Tüm gruplar</option>
    ${CATS.map(([k,l])=>`<option value="${k}" ${txF.category==k?'selected':''}>${l}</option>`).join('')}</select>

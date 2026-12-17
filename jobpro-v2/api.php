@@ -211,7 +211,7 @@ try {
     if ($method === 'GET' && $route === '/transactions') {
         $needFull();
         // Filtre: ?from=2026-12-01&to=2026-12-31&scope=is|kisisel|belirsiz
-        //         &category=benzin&type=income|expense&q=arama
+        //         &category=benzin&type=income|expense|borc_giris&q=arama
         $where = []; $args = [];
         if (!empty($_GET['from'])) { $where[] = 'date>=?'; $args[] = $_GET['from']; }
         if (!empty($_GET['to'])) { $where[] = 'date<=?'; $args[] = $_GET['to']; }
@@ -241,6 +241,8 @@ try {
         $jid = $body['job_id'] ?? null;
         if (!$full && !($jid && jp_can_job($auth, (int)$jid)))
             jp_json(['error' => 'sadece ortak olduğun işe kayıt girebilirsin'], 403);
+        if (!in_array($body['type'] ?? '', ['income','expense','borc_giris'], true))
+            jp_json(['error' => 'type income|expense|borc_giris olmalı'], 400);
         // Grup boş/"otomatik"/"diger" ise açıklamadan anlaşılır; elle seçilen korunur
         $cat = $body['category'] ?? '';
         if ($cat === '' || $cat === 'otomatik' || $cat === 'diger')
@@ -264,8 +266,8 @@ try {
         $f = jp_pick($body, ['date'=>'date?','type'=>'str','scope'=>'str','category'=>'str',
                               'description'=>'str','amount'=>'float','job_id'=>'int?',
                               'person_id'=>'int?','receivable'=>'bool']);
-        if (isset($f['type']) && !in_array($f['type'], ['income','expense'], true))
-            jp_json(['error' => 'type income|expense olmalı'], 400);
+        if (isset($f['type']) && !in_array($f['type'], ['income','expense','borc_giris'], true))
+            jp_json(['error' => 'type income|expense|borc_giris olmalı'], 400);
         if (isset($f['scope']) && !in_array($f['scope'], ['is','kisisel','belirsiz'], true))
             jp_json(['error' => 'scope is|kisisel|belirsiz olmalı'], 400);
         if ($f) jp_update_row('jp2_transactions', $tid, $f);

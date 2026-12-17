@@ -23,6 +23,7 @@ function jp_norm(string $s): string {
 function jp_classify(string $desc, string $type = 'expense'): string {
     $d = ' ' . jp_norm($desc) . ' ';
     $has = fn(array $words): bool => (bool)array_filter($words, fn($w) => str_contains($d, $w));
+    if ($type === 'borc_giris') return 'borc';
     if ($type === 'income') {
         if ($has(['borc alindi','borc aldim','borc alinan'])) return 'borc';
         if ($has(['taskrabbit','uber','jiffy','bark'])) return 'platform';
@@ -355,9 +356,11 @@ function jp_summary(): array {
         // kapsamlı giderler dönem toplamına girmez.
         $r = jp_one(
             "SELECT COALESCE(SUM(CASE WHEN type='income' THEN amount ELSE 0 END),0) i,
-                    COALESCE(SUM(CASE WHEN type='expense' AND scope='is' THEN amount ELSE 0 END),0) e
+                    COALESCE(SUM(CASE WHEN type='expense' AND scope='is' THEN amount ELSE 0 END),0) e,
+                    COALESCE(SUM(CASE WHEN type='borc_giris' THEN amount ELSE 0 END),0) loan_in
              FROM jp2_transactions WHERE date>=? AND date<=?", [$since, $today]);
         return ['income' => jp_money($r['i']),
+                'loan_in' => jp_money($r['loan_in']),
                 'expense' => jp_money($r['e']),
                 'business_expense' => jp_money($r['e']),
                 'expense_scope' => 'is',
@@ -395,6 +398,7 @@ function jp_summary(): array {
     $monthFrom = date('Y-m-01'); $today = jp_today();
     $cm = jp_one(
         "SELECT COALESCE(SUM(CASE WHEN type='income' THEN amount ELSE 0 END),0) i,
+                COALESCE(SUM(CASE WHEN type='borc_giris' THEN amount ELSE 0 END),0) loan_in,
                 COALESCE(SUM(CASE WHEN type='expense' AND scope='is' THEN amount ELSE 0 END),0) be,
                 COALESCE(SUM(CASE WHEN type='expense' AND scope='kisisel' THEN amount ELSE 0 END),0) pe,
                 COALESCE(SUM(CASE WHEN type='expense' AND scope NOT IN ('is','kisisel') THEN amount ELSE 0 END),0) ue,
@@ -413,6 +417,7 @@ function jp_summary(): array {
         'from' => $monthFrom, 'to' => $today,
         'label' => date('Y-m'), 'count' => (int)$cm['n'],
         'income' => jp_money($cm['i']),
+        'loan_in' => jp_money($cm['loan_in']),
         'business_expense' => jp_money($cm['be']),
         'personal_expense' => jp_money($cm['pe']),
         'uncertain_expense' => jp_money($cm['ue']),
@@ -446,6 +451,7 @@ function jp_import_ledger(string $text): array {
         $amount = (float)str_replace(['$', ','], '', end($parts));
         $typ = ['income'=>'income','gelir'=>'income','expense'=>'expense','gider'=>'expense'][$typ] ?? null;
         if (!$typ || $amount == 0) { $skip++; continue; }
+        if ($typ === 'income' && jp_classify($desc, 'income') === 'borc') $typ = 'borc_giris';
         $scope = in_array($cat, ['is','kisisel'], true) ? $cat : 'belirsiz';
         jp_run("INSERT INTO jp2_transactions(date,type,scope,category,description,amount,source)
                 VALUES(?,?,?,?,?,?,'ledger-import')",
@@ -475,6 +481,7 @@ function jp_quick_parse(string $text): int {
         $kept[] = $w;
     }
     $desc = implode(' ', $kept);
+    if (!$typ && jp_classify($desc, 'income') === 'borc') $typ = 'borc_giris';
     if (!$typ) {
         // Yön söylenmediyse açıklamadan anla: benzin/yemek/kart vb. gider,
         // geri kalanı (müşteri adı, iş) gelir sayılır.
@@ -494,8 +501,10 @@ function jp_reclassify_all(): array {
         $total++;
         $cat = jp_classify((string)$t['description'], (string)$t['type']);
         $byCat[$cat] = ($byCat[$cat] ?? 0) + 1;
-        if ($cat !== $t['category']) {
-            jp_exec('UPDATE jp2_transactions SET category=? WHERE id=?', [$cat, (int)$t['id']]);
+        $newType = ($t['type'] === 'income' && $cat === 'borc') ? 'borc_giris' : $t['type'];
+        if ($cat !== $t['category'] || $newType !== $t['type']) {
+            jp_exec('UPDATE jp2_transactions SET category=?, type=? WHERE id=?',
+                    [$cat, $newType, (int)$t['id']]);
             $changed++;
         }
     }

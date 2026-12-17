@@ -41,7 +41,7 @@ CREATE TABLE IF NOT EXISTS jp2_job_time (
 CREATE TABLE IF NOT EXISTS jp2_transactions (
   id INT AUTO_INCREMENT PRIMARY KEY,
   date DATE NULL,
-  type VARCHAR(10) NOT NULL,                         -- income|expense
+  type VARCHAR(10) NOT NULL,                         -- income|expense|borc_giris (borç girişi gelir değildir)
   scope VARCHAR(10) DEFAULT 'is',                    -- is|kisisel
   category VARCHAR(40) DEFAULT 'diger',
   description VARCHAR(500) DEFAULT '',

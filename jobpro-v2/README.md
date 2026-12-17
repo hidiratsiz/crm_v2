@@ -22,6 +22,8 @@ frameworksüz PHP (PDO) + MySQL ile yazıldı. Python prototipindeki
 - Ana ekran: içinde bulunulan ayın toplamı (gelir, iş gideri, özel gider,
   belirsiz varsa o da, net) + ayın grup dökümü; altında bugün/son hafta/
   son 30 gün (gider sadece iş).
+- Borç girişi (`type: borc_giris`): alınan borç listede görünür ama gelir
+  ve net toplamlarına katılmaz; ana ekranda ayrı satırda gösterilir
 - Tekrarlayanlar + vade listesi, "ödendi" akışı
 - Borçlarım: kime ne kadar borç, vade/gecikme, kısmi ödeme (ödeme gider
   işlenir, kalan otomatik azalır, bitince kapanır); ana ekranda toplam kalan
