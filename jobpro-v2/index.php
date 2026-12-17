@@ -1,4 +1,9 @@
-<?php // JobPro v2 arayüz (Türkçe, telefon) ?>
+<?php // JobPro v2 arayüz (Türkçe, telefon)
+// Telefon tarayıcısı eski sayfayı önbellekten göstermesin (deploy sonrası
+// listeler/tarihler eski görünüyordu).
+header('Cache-Control: no-store, no-cache, must-revalidate');
+header('Pragma: no-cache');
+?>
 <!doctype html><html lang="tr"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>JobPro Yeni</title><style>
@@ -112,16 +117,19 @@ async function show(v){const el=$('view');
    <input id="eprate${p.id}" type="number" step="0.01" value="${p.rate}" placeholder="Ücret $">
    <button onclick="savePerson(${p.id})">Kaydet</button></div></div>`).join('')}
  if(v=='tx'){let ts=await api('/api/transactions');if(ts.error){el.innerHTML=`<div class="card">${esc(ts.error)}</div>`;return}ts=byDateDesc(ts);el.innerHTML=`
-  <div class="card"><b>Yeni kayıt</b><label class="mut">Tarih</label><input id="tdate" type="date" value="${todayStr()}">
+  <div class="card"><b>Gelir/Gider kayıtları (${ts.length})</b> <span class="mut">tarihe göre, en yeni üstte</span>
+  <div class="btns"><button onclick="tog('txform')">Yeni kayıt ekle</button></div></div>
+  <div class="card" id="txform" style="display:none"><b>Yeni kayıt</b><label class="mut">Tarih</label><input id="tdate" type="date" value="${todayStr()}">
   <select id="tt"><option value="income">Gelir</option><option value="expense">Gider</option></select>
-  <select id="ts"><option value="is">İş</option><option value="kisisel">Kişisel</option></select>
+  <select id="tscope"><option value="is">İş</option><option value="kisisel">Kişisel</option><option value="belirsiz">Belirsiz</option></select>
   <input id="td" placeholder="Açıklama"><input id="ta" type="number" step="0.01" placeholder="Tutar $">
   <input id="tjob" type="number" placeholder="İş no (boş olabilir)">
   <label><input id="trec" type="checkbox" style="width:auto"> Müşteriden alınacak</label>
-  <button onclick="addTx()">Kaydet</button></div>
-  <div class="card"><b>Kayıtlar (${ts.length})</b> <span class="mut">en yeni üstte</span></div>`+
-  ts.map(t=>`<div class="card"><div class="row"><span><b>${fmtDate(t.date)}</b> ${esc(t.description)}
-   <span class="mut">${t.scope=='is'?'iş':t.scope=='kisisel'?'kişisel':'belirsiz'} ${esc(t.category)}${t.job_id?' iş#'+t.job_id:''}${t.receivable==1?' alınacak':''}</span></span>
+  <button onclick="addTx()">Kaydet</button></div>`+
+  ts.map(t=>`<div class="card">
+   <div class="row"><span class="mut">Tarih</span><b>${fmtDate(t.date)}</b></div>
+   <div class="row"><span>${esc(t.description)||'(açıklama yok)'}
+   <span class="mut">· ${t.type=='income'?'gelir':'gider'} · ${t.scope=='is'?'iş':t.scope=='kisisel'?'kişisel':'belirsiz'}${t.category?' · '+esc(t.category):''}${t.job_id?' · iş#'+t.job_id:''}${t.receivable==1?' · alınacak':''}</span></span>
    <b class="${t.type=='income'?'pos':'neg'}">${t.type=='income'?'+':'-'}${fmt(t.amount)}</b></div>
    ${btns('et'+t.id,`del('/api/transactions/${t.id}','Bu kayıt','tx')`)}
    <div class="editbox" id="et${t.id}"><b>Kaydı düzenle</b>
@@ -129,7 +137,8 @@ async function show(v){const el=$('view');
    <select id="ett${t.id}"><option value="income" ${t.type=='income'?'selected':''}>Gelir</option>
    <option value="expense" ${t.type=='expense'?'selected':''}>Gider</option></select>
    <select id="ets${t.id}"><option value="is" ${t.scope=='is'?'selected':''}>İş</option>
-   <option value="kisisel" ${t.scope=='kisisel'?'selected':''}>Kişisel</option></select>
+   <option value="kisisel" ${t.scope=='kisisel'?'selected':''}>Kişisel</option>
+   <option value="belirsiz" ${t.scope=='belirsiz'?'selected':''}>Belirsiz</option></select>
    <input id="etc${t.id}" value="${esc(t.category)}" placeholder="Kategori">
    <input id="etdesc${t.id}" value="${esc(t.description)}" placeholder="Açıklama">
    <input id="eta${t.id}" type="number" step="0.01" value="${t.amount}" placeholder="Tutar $">
@@ -200,7 +209,7 @@ async function addTime(id){act(await api('/api/jobs/'+id+'/time','POST',{person_
 async function addPerson(){act(await api('/api/people','POST',{name:$('pn').value,role:$('pr').value,rate_type:$('prt').value,rate:$('prate').value}),'people')}
 async function savePerson(id){const b={name:$('epn'+id).value,rate_type:$('eprt'+id).value,rate:$('eprate'+id).value};
  if($('epr'+id))b.role=$('epr'+id).value;act(await api('/api/people/'+id,'PUT',b),'people')}
-async function addTx(){act(await api('/api/transactions','POST',{date:$('tdate').value||null,type:$('tt').value,scope:$('ts').value,description:$('td').value,amount:$('ta').value,job_id:$('tjob').value||null,receivable:$('trec').checked}),'tx')}
+async function addTx(){act(await api('/api/transactions','POST',{date:$('tdate').value||null,type:$('tt').value,scope:$('tscope').value,description:$('td').value,amount:$('ta').value,job_id:$('tjob').value||null,receivable:$('trec').checked}),'tx')}
 async function saveTx(id){act(await api('/api/transactions/'+id,'PUT',{date:$('etd'+id).value||null,type:$('ett'+id).value,scope:$('ets'+id).value,category:$('etc'+id).value,description:$('etdesc'+id).value,amount:$('eta'+id).value,job_id:$('etjob'+id).value||null,receivable:$('etrec'+id).checked}),'tx')}
 async function addRec(){act(await api('/api/recurring','POST',{name:$('rn').value,amount:$('ra').value,next_due:$('rd').value,interval_days:$('ri').value,scope:$('rscope').value}),'rec')}
 async function saveRec(id){act(await api('/api/recurring/'+id,'PUT',{name:$('ern'+id).value,amount:$('era'+id).value,next_due:$('erd'+id).value||null,interval_days:$('eri'+id).value,scope:$('ers'+id).value,category:$('erc'+id).value,active:$('eract'+id).checked}),'rec')}

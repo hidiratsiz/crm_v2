@@ -237,8 +237,8 @@ try {
                               'person_id'=>'int?','receivable'=>'bool']);
         if (isset($f['type']) && !in_array($f['type'], ['income','expense'], true))
             jp_json(['error' => 'type income|expense olmalı'], 400);
-        if (isset($f['scope']) && !in_array($f['scope'], ['is','kisisel'], true))
-            jp_json(['error' => 'scope is|kisisel olmalı'], 400);
+        if (isset($f['scope']) && !in_array($f['scope'], ['is','kisisel','belirsiz'], true))
+            jp_json(['error' => 'scope is|kisisel|belirsiz olmalı'], 400);
         if ($f) jp_update_row('jp2_transactions', $tid, $f);
         // Borç ödemesi gideri düzenlendiyse ödeme kaydını da eşitle
         if (isset($f['amount']) || isset($f['date']))
