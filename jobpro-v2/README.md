@@ -19,6 +19,9 @@ frameworksüz PHP (PDO) + MySQL ile yazıldı. Python prototipindeki
 - Ajan API'si: anahtarlı REST, kişi bazlı yetki (ortak ajanı sadece ortak
   olduğu işleri görür/girer, kişisel kayıtları göremez)
 - Türkçe telefon arayüzü, şifreli giriş
+- Listeleme + düzenleme + silme: borçlar, işler, kişiler, gelir/gider,
+  tekrarlayanlar (silmede onay sorulur; bağlı kayıtlar tutarlı temizlenir,
+  Alex silinemez). Ana ekran vadeleri borç + tekrarlayan birlikte gösterir.
 
 ## Kurulum (Bluehost, Alex onayıyla)
 1. **Eski program yedeğe alınır, silinmez:** mevcut `jobpro/` klasörü
@@ -63,6 +66,11 @@ Adres biçimi: `api.php?r=/summary` — .htaccess ile `/api/summary` de olur.
 | `GET/POST /debts` | borç listesi (toplam/ödenen/kalan/vade/gecikme) / yeni borç `{"creditor":"Fazlı","total":700}` |
 | `GET /debts/<id>` | borç detayı + ödemeler |
 | `POST /debts/<id>/pay` | `{"amount":200}` kısmi ödeme; gider işlenir, kalan azalır |
+| `PUT/PATCH /jobs/<id>`, `/people/<id>`, `/transactions/<id>`, `/recurring/<id>`, `/debts/<id>` | düzenle (kısmi alan gönderilebilir; işte `partners` da güncellenir) |
+| `DELETE /jobs/<id>`, `/people/<id>`, `/transactions/<id>`, `/recurring/<id>`, `/debts/<id>` | sil (bağlı kayıtlar temizlenir; borç silinince ödeme giderleri, iş silinince bağlı gelir/gider de gider) |
+
+PUT/PATCH/DELETE engellenirse aynı uçlara `POST` + `{"_method":"DELETE"}`
+biçimi de kabul edilir.
 
 Başka ajana devir: admin anahtarını ona ver, kaldığın yerden devam eder.
 Veri programda durur, ajana bağlı değilsin.

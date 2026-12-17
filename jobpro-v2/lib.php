@@ -37,6 +37,17 @@ function jp_run(string $q, array $a = []): int {
     $db = jp_db(); $s = $db->prepare($q); $s->execute($a);
     return (int)$db->lastInsertId();
 }
+// UPDATE/DELETE için etkilenen satır sayısı
+function jp_exec(string $q, array $a = []): int {
+    $s = jp_db()->prepare($q); $s->execute($a); return $s->rowCount();
+}
+// $fields anahtarları yalnızca kod içinden gelir (beyaz liste api.php'de kurulur)
+function jp_update_row(string $table, int $id, array $fields): bool {
+    if (!$fields) return false;
+    $set = implode(',', array_map(fn($k) => "$k=?", array_keys($fields)));
+    return jp_exec("UPDATE $table SET $set WHERE id=?", [...array_values($fields), $id]) >= 0
+        && (bool)jp_one("SELECT 1 x FROM $table WHERE id=?", [$id]);
+}
 function jp_today(): string { return date('Y-m-d'); }
 function jp_money($v): float { return round((float)$v, 2); }
 
@@ -109,8 +120,13 @@ function jp_debt_detail(int $did): ?array {
            'payments' => $payments,
            'overdue' => $d['due_date'] && $d['due_date'] < jp_today() && $remaining > 0];
     if ($remaining <= 0 && $d['status'] !== 'kapandi') {
-        jp_run("UPDATE jp2_debts SET status='kapandi' WHERE id=?", [$did]);
+        jp_exec("UPDATE jp2_debts SET status='kapandi' WHERE id=?", [$did]);
         $d['status'] = 'kapandi';
+    }
+    if ($remaining > 0 && $d['status'] === 'kapandi') {
+        // Toplam düzenlenip kalan yeniden açıldıysa borç da açılır
+        jp_exec("UPDATE jp2_debts SET status='acik' WHERE id=?", [$did]);
+        $d['status'] = 'acik';
     }
     return $d;
 }
@@ -138,6 +154,42 @@ function jp_debt_pay(int $did, float $amount, ?string $date = null): ?array {
     return jp_debt_detail($did);
 }
 
+// --- Silme (bağlı kayıtlar tutarlı temizlenir) ---
+function jp_delete_debt(int $did): bool {
+    if (!jp_one('SELECT 1 x FROM jp2_debts WHERE id=?', [$did])) return false;
+    // Ödemelerin gider kayıtlarını da sil, yoksa defterde hayalet gider kalır
+    jp_exec('DELETE FROM jp2_transactions WHERE id IN
+             (SELECT transaction_id FROM jp2_debt_payments WHERE debt_id=? AND transaction_id IS NOT NULL)', [$did]);
+    jp_exec('DELETE FROM jp2_debt_payments WHERE debt_id=?', [$did]);
+    jp_exec('DELETE FROM jp2_debts WHERE id=?', [$did]);
+    return true;
+}
+function jp_delete_job(int $jid): bool {
+    if (!jp_one('SELECT 1 x FROM jp2_jobs WHERE id=?', [$jid])) return false;
+    jp_exec('DELETE FROM jp2_transactions WHERE job_id=?', [$jid]);
+    jp_exec('DELETE FROM jp2_job_partners WHERE job_id=?', [$jid]);
+    jp_exec('DELETE FROM jp2_job_time WHERE job_id=?', [$jid]);
+    jp_exec('DELETE FROM jp2_jobs WHERE id=?', [$jid]);
+    return true;
+}
+function jp_delete_person(int $pid): bool {
+    if ($pid === 1) throw new InvalidArgumentException('Alex silinemez');
+    if (!jp_one('SELECT 1 x FROM jp2_people WHERE id=?', [$pid])) return false;
+    jp_exec('DELETE FROM jp2_job_partners WHERE person_id=?', [$pid]);
+    jp_exec('DELETE FROM jp2_job_time WHERE person_id=?', [$pid]);
+    jp_exec('UPDATE jp2_transactions SET person_id=NULL WHERE person_id=?', [$pid]);
+    jp_exec('UPDATE jp2_api_keys SET person_id=NULL WHERE person_id=?', [$pid]);
+    jp_exec('DELETE FROM jp2_people WHERE id=?', [$pid]);
+    return true;
+}
+function jp_delete_transaction(int $tid): bool {
+    if (!jp_one('SELECT 1 x FROM jp2_transactions WHERE id=?', [$tid])) return false;
+    // Borç ödemesi gideriyse ödeme kaydı da gider, kalan borç geri açılır
+    jp_exec('DELETE FROM jp2_debt_payments WHERE transaction_id=?', [$tid]);
+    jp_exec('DELETE FROM jp2_transactions WHERE id=?', [$tid]);
+    return true;
+}
+
 function jp_summary(): array {
     $net = function (int $days): array {
         $since = date('Y-m-d', strtotime('-' . ($days - 1) . ' days'));
@@ -158,6 +210,20 @@ function jp_summary(): array {
     $debts = jp_debts();
     $debtRemaining = 0;
     foreach ($debts as $d) $debtRemaining += max($d['remaining'], 0);
+    // Yaklaşan vadeler: tekrarlayanlar + vadeli açık borçlar birlikte, tarihe göre
+    $recurring = jp_rows('SELECT * FROM jp2_recurring WHERE active=1 ORDER BY next_due LIMIT 10');
+    $dues = [];
+    foreach ($recurring as $r) {
+        if (!$r['next_due']) continue;
+        $dues[] = ['kind' => 'tekrarlayan', 'name' => $r['name'], 'date' => $r['next_due'],
+                   'amount' => jp_money($r['amount']), 'overdue' => $r['next_due'] < jp_today()];
+    }
+    foreach ($debts as $d) {
+        if (!$d['due_date'] || $d['remaining'] <= 0) continue;
+        $dues[] = ['kind' => 'borc', 'name' => $d['creditor'], 'date' => $d['due_date'],
+                   'amount' => jp_money($d['remaining']), 'overdue' => (bool)$d['overdue']];
+    }
+    usort($dues, fn($a, $b) => strcmp($a['date'], $b['date']));
     return [
         'today' => $net(1), 'week' => $net(7), 'month' => $net(30),
         'total_debt_remaining' => jp_money($debtRemaining),
@@ -166,7 +232,8 @@ function jp_summary(): array {
         'receivable_flagged' => jp_money(jp_one('SELECT COALESCE(SUM(amount),0) s FROM jp2_transactions WHERE receivable=1')['s']),
         'payable_people' => jp_money($payable),
         'people_balances' => $people,
-        'upcoming_recurring' => jp_rows('SELECT * FROM jp2_recurring WHERE active=1 ORDER BY next_due LIMIT 10'),
+        'upcoming_recurring' => $recurring,
+        'upcoming_dues' => array_slice($dues, 0, 10),
     ];
 }
 

@@ -8,6 +8,7 @@ date_default_timezone_set('America/Toronto');
 function jp_json($obj, int $code = 200): void {
     http_response_code($code);
     header('Content-Type: application/json; charset=utf-8');
+    header('Cache-Control: no-store'); // ana ekran toplamları bayat gelmesin
     echo json_encode($obj, JSON_UNESCAPED_UNICODE);
     exit;
 }
@@ -45,6 +46,27 @@ $route = '/' . trim($route, '/');
 $method = $_SERVER['REQUEST_METHOD'];
 $body = json_decode(file_get_contents('php://input') ?: '{}', true) ?: [];
 if (!$body && $_POST) $body = $_POST;
+// PUT/PATCH/DELETE doğrudan desteklenir; engelleyen sunucular için
+// POST + {"_method":"DELETE"} biçimi de kabul edilir.
+if ($method === 'POST' && in_array(strtoupper((string)($body['_method'] ?? '')), ['PUT','PATCH','DELETE'], true))
+    $method = strtoupper((string)$body['_method']);
+// Düzenleme gövdesinden beyaz listedeki alanları tipleriyle al
+function jp_pick(array $body, array $spec): array {
+    $out = [];
+    foreach ($spec as $k => $type) {
+        if (!array_key_exists($k, $body)) continue;
+        $v = $body[$k];
+        $out[$k] = match ($type) {
+            'float' => (float)$v,
+            'int' => (int)$v,
+            'int?' => ($v === null || $v === '') ? null : (int)$v,
+            'date?' => ($v === null || $v === '') ? null : (string)$v,
+            'bool' => !empty($v) ? 1 : 0,
+            default => (string)$v,
+        };
+    }
+    return $out;
+}
 
 // Giriş veritabanı gerektirmez: şifre config.php'deki app_password ile
 // karşılaştırılır. Bu yüzden login, DB'ye dokunan her şeyden ÖNCE işlenir;
@@ -98,6 +120,27 @@ try {
         $jd = jp_job_detail($jid);
         jp_json($jd ?: ['error' => 'yok'], $jd ? 200 : 404);
     }
+    if (preg_match('#^/jobs/(\d+)$#', $route, $m) && in_array($method, ['PUT','PATCH'], true)) {
+        $needFull();
+        $jid = (int)$m[1];
+        if (!jp_one('SELECT 1 x FROM jp2_jobs WHERE id=?', [$jid])) jp_json(['error' => 'yok'], 404);
+        $f = jp_pick($body, ['title'=>'str','customer'=>'str','total'=>'float','date'=>'date?','status'=>'str']);
+        if (isset($f['status']) && !in_array($f['status'], ['acik','kapali'], true))
+            jp_json(['error' => 'status acik|kapali olmalı'], 400);
+        if ($f) jp_update_row('jp2_jobs', $jid, $f);
+        if (isset($body['partners']) && is_array($body['partners'])) {
+            jp_exec('DELETE FROM jp2_job_partners WHERE job_id=?', [$jid]);
+            foreach ($body['partners'] as $p)
+                jp_run('INSERT INTO jp2_job_partners VALUES(?,?,?)',
+                       [$jid, (int)$p['person_id'], (float)$p['share_pct']]);
+        }
+        jp_json(jp_job_detail($jid));
+    }
+    if (preg_match('#^/jobs/(\d+)$#', $route, $m) && $method === 'DELETE') {
+        $needFull();
+        $ok = jp_delete_job((int)$m[1]);
+        jp_json($ok ? ['ok' => true] : ['error' => 'yok'], $ok ? 200 : 404);
+    }
     if (preg_match('#^/jobs/(\d+)/time$#', $route, $m) && $method === 'POST') {
         $jid = (int)$m[1];
         if (!jp_can_job($auth, $jid)) jp_json(['error' => 'yetki yok'], 403);
@@ -133,6 +176,29 @@ try {
             [$body['name'], $body['role'] ?? 'worker', $body['rate_type'] ?? 'daily', (float)($body['rate'] ?? 0)]);
         jp_json(jp_person_balance($pid), 201);
     }
+    if (preg_match('#^/people/(\d+)$#', $route, $m) && $method === 'GET') {
+        if (!$full && (int)$auth[1] !== (int)$m[1]) jp_json(['error' => 'yetki yok'], 403);
+        $pb = jp_person_balance((int)$m[1]);
+        jp_json($pb ?: ['error' => 'yok'], $pb ? 200 : 404);
+    }
+    if (preg_match('#^/people/(\d+)$#', $route, $m) && in_array($method, ['PUT','PATCH'], true)) {
+        $needFull();
+        $pid = (int)$m[1];
+        if (!jp_one('SELECT 1 x FROM jp2_people WHERE id=?', [$pid])) jp_json(['error' => 'yok'], 404);
+        $f = jp_pick($body, ['name'=>'str','role'=>'str','rate_type'=>'str','rate'=>'float']);
+        if ($pid === 1) unset($f['role']); // Alex'in rolü değişmez
+        if (isset($f['role']) && !in_array($f['role'], ['partner','worker'], true))
+            jp_json(['error' => 'role partner|worker olmalı'], 400);
+        if (isset($f['rate_type']) && !in_array($f['rate_type'], ['daily','hourly'], true))
+            jp_json(['error' => 'rate_type daily|hourly olmalı'], 400);
+        if ($f) jp_update_row('jp2_people', $pid, $f);
+        jp_json(jp_person_balance($pid));
+    }
+    if (preg_match('#^/people/(\d+)$#', $route, $m) && $method === 'DELETE') {
+        $needFull();
+        $ok = jp_delete_person((int)$m[1]);
+        jp_json($ok ? ['ok' => true] : ['error' => 'yok'], $ok ? 200 : 404);
+    }
     if ($method === 'GET' && $route === '/transactions') {
         $needFull();
         jp_json(jp_rows('SELECT * FROM jp2_transactions ORDER BY date DESC,id DESC LIMIT 200'));
@@ -147,6 +213,34 @@ try {
              $body['category'] ?? 'diger', $body['description'] ?? '', (float)$body['amount'],
              $jid ?: null, $body['person_id'] ?? null, !empty($body['receivable']) ? 1 : 0]);
         jp_json(['id' => $tid], 201);
+    }
+    if (preg_match('#^/transactions/(\d+)$#', $route, $m) && $method === 'GET') {
+        $needFull();
+        $t = jp_one('SELECT * FROM jp2_transactions WHERE id=?', [(int)$m[1]]);
+        jp_json($t ?: ['error' => 'yok'], $t ? 200 : 404);
+    }
+    if (preg_match('#^/transactions/(\d+)$#', $route, $m) && in_array($method, ['PUT','PATCH'], true)) {
+        $needFull();
+        $tid = (int)$m[1];
+        if (!jp_one('SELECT 1 x FROM jp2_transactions WHERE id=?', [$tid])) jp_json(['error' => 'yok'], 404);
+        $f = jp_pick($body, ['date'=>'date?','type'=>'str','scope'=>'str','category'=>'str',
+                              'description'=>'str','amount'=>'float','job_id'=>'int?',
+                              'person_id'=>'int?','receivable'=>'bool']);
+        if (isset($f['type']) && !in_array($f['type'], ['income','expense'], true))
+            jp_json(['error' => 'type income|expense olmalı'], 400);
+        if (isset($f['scope']) && !in_array($f['scope'], ['is','kisisel'], true))
+            jp_json(['error' => 'scope is|kisisel olmalı'], 400);
+        if ($f) jp_update_row('jp2_transactions', $tid, $f);
+        // Borç ödemesi gideri düzenlendiyse ödeme kaydını da eşitle
+        if (isset($f['amount']) || isset($f['date']))
+            jp_exec('UPDATE jp2_debt_payments SET amount=COALESCE(?,amount), date=COALESCE(?,date)
+                     WHERE transaction_id=?', [$f['amount'] ?? null, $f['date'] ?? null, $tid]);
+        jp_json(jp_one('SELECT * FROM jp2_transactions WHERE id=?', [$tid]));
+    }
+    if (preg_match('#^/transactions/(\d+)$#', $route, $m) && $method === 'DELETE') {
+        $needFull();
+        $ok = jp_delete_transaction((int)$m[1]);
+        jp_json($ok ? ['ok' => true] : ['error' => 'yok'], $ok ? 200 : 404);
     }
     if ($method === 'POST' && $route === '/quick') {
         $needFull();
@@ -163,6 +257,25 @@ try {
             [$body['name'], (float)$body['amount'], $body['category'] ?? 'diger',
              $body['scope'] ?? 'kisisel', (int)($body['interval_days'] ?? 30), $body['next_due']]);
         jp_json(['id' => $rid], 201);
+    }
+    if (preg_match('#^/recurring/(\d+)$#', $route, $m) && $method === 'GET') {
+        $needFull();
+        $r = jp_one('SELECT * FROM jp2_recurring WHERE id=?', [(int)$m[1]]);
+        jp_json($r ?: ['error' => 'yok'], $r ? 200 : 404);
+    }
+    if (preg_match('#^/recurring/(\d+)$#', $route, $m) && in_array($method, ['PUT','PATCH'], true)) {
+        $needFull();
+        $rid = (int)$m[1];
+        if (!jp_one('SELECT 1 x FROM jp2_recurring WHERE id=?', [$rid])) jp_json(['error' => 'yok'], 404);
+        $f = jp_pick($body, ['name'=>'str','amount'=>'float','category'=>'str','scope'=>'str',
+                              'interval_days'=>'int','next_due'=>'date?','active'=>'bool']);
+        if ($f) jp_update_row('jp2_recurring', $rid, $f);
+        jp_json(jp_one('SELECT * FROM jp2_recurring WHERE id=?', [$rid]));
+    }
+    if (preg_match('#^/recurring/(\d+)$#', $route, $m) && $method === 'DELETE') {
+        $needFull();
+        $ok = jp_exec('DELETE FROM jp2_recurring WHERE id=?', [(int)$m[1]]) > 0;
+        jp_json($ok ? ['ok' => true] : ['error' => 'yok'], $ok ? 200 : 404);
     }
     if (preg_match('#^/recurring/(\d+)/paid$#', $route, $m) && $method === 'POST') {
         $needFull();
@@ -194,6 +307,23 @@ try {
         $needFull();
         $d = jp_debt_detail((int)$m[1]);
         jp_json($d ?: ['error' => 'yok'], $d ? 200 : 404);
+    }
+    if (preg_match('#^/debts/(\d+)$#', $route, $m) && in_array($method, ['PUT','PATCH'], true)) {
+        $needFull();
+        $did = (int)$m[1];
+        if (!jp_one('SELECT 1 x FROM jp2_debts WHERE id=?', [$did])) jp_json(['error' => 'yok'], 404);
+        $f = jp_pick($body, ['creditor'=>'str','total'=>'float','description'=>'str',
+                              'due_date'=>'date?','scope'=>'str','category'=>'str','date'=>'date?']);
+        if (isset($f['total']) && $f['total'] <= 0) jp_json(['error' => 'total pozitif olmalı'], 400);
+        if (isset($f['scope']) && !in_array($f['scope'], ['is','kisisel'], true))
+            jp_json(['error' => 'scope is|kisisel olmalı'], 400);
+        if ($f) jp_update_row('jp2_debts', $did, $f);
+        jp_json(jp_debt_detail($did)); // kalan/durum yeniden hesaplanır
+    }
+    if (preg_match('#^/debts/(\d+)$#', $route, $m) && $method === 'DELETE') {
+        $needFull();
+        $ok = jp_delete_debt((int)$m[1]);
+        jp_json($ok ? ['ok' => true] : ['error' => 'yok'], $ok ? 200 : 404);
     }
     if (preg_match('#^/debts/(\d+)/pay$#', $route, $m) && $method === 'POST') {
         $needFull();
