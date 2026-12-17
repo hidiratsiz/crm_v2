@@ -110,9 +110,10 @@ margin:26px auto;animation:sp .8s linear infinite}
 <div class="sheet"><h2>Kayıt ekle</h2>
 <div class="mut">Tutar ve ne olduğunu yaz. Örneğin:</div>
 <div class="ex"><button onclick="setQuick('50 benzin')">50 benzin</button>
-<button onclick="setQuick('350 Mariam')">350 Mariam</button>
-<button onclick="setQuick('20 özel kahve')">20 özel kahve</button></div>
-<input id="qs" placeholder="50 benzin" enterkeyhint="done" onkeydown="if(event.key=='Enter')quickSheet()">
+<button onclick="setQuick('700 borç Fazlı')">700 borç Fazlı</button>
+<button onclick="setQuick('250 TD Visa kart')">250 TD Visa kart</button></div>
+<div class="mut">Borç yazarsan Borçlar bölümüne gider. Kart, araba, mortgage ve sigorta kişisel gider olur.</div>
+<input id="qs" placeholder="50 benzin veya 700 borç Fazlı" enterkeyhint="done" onkeydown="if(event.key=='Enter')quickSheet()">
 <button onclick="quickSheet()">Kaydet</button>
 <div class="btns"><button class="ghost" onclick="closeQuick();show('tx');setTimeout(()=>tog('txform'),50)">Ayrıntılı kayıt</button>
 <button class="ghost" onclick="closeQuick()">Vazgeç</button></div>
@@ -249,6 +250,7 @@ function detailRec(r){return `<div class="card"><h2>${esc(r.name)}</h2>
  <div class="mut">${r.active==1?'aktif':'pasif'} · ${r.interval_days} günde bir</div>
  <div class="row"><span>Sonraki vade</span><b>${fmtDate(r.next_due)}</b></div>
  <div class="row"><span>Tutar</span><b>${fmt(r.amount)}</b></div>
+ <div class="row"><span>Kapsam / grup</span><b>${scopeLabel(r.scope)} · ${esc(catLabel(r.category))}</b></div>
  <button onclick="payRec(${r.id})">Ödendi işaretle</button>
  <div class="detailform"><b>Düzenli ödemeyi düzenle</b>
  <input id="ern${r.id}" value="${esc(r.name)}" placeholder="Ad">
@@ -257,7 +259,8 @@ function detailRec(r){return `<div class="card"><h2>${esc(r.name)}</h2>
  <input id="eri${r.id}" type="number" value="${r.interval_days}" placeholder="Kaç günde bir">
  <select id="ers${r.id}"><option value="kisisel" ${r.scope=='kisisel'?'selected':''}>Kişisel</option>
  <option value="is" ${r.scope=='is'?'selected':''}>İş</option></select>
- <input id="erc${r.id}" value="${esc(r.category)}" placeholder="Kategori">
+ <select id="erc${r.id}">${catOptions(r.category,false)}</select>
+ <div class="mut">Kart, araba, mortgage ve sigorta kişisel gider sayılır.</div>
  <label><input id="eract${r.id}" type="checkbox" style="width:auto" ${r.active==1?'checked':''}> Aktif</label>
  <button onclick="saveRec(${r.id})">Kaydet</button></div>
  ${deleteBtn(`del('/api/recurring/${r.id}','${esc(r.name)}','rec')`)}</div>`}
@@ -280,9 +283,8 @@ function detailDebt(d){return `<div class="card"><h2>${esc(d.creditor)}</h2>
  <label class="mut">Vade</label><input id="eddue${d.id}" type="date" value="${d.due_date||''}">
  <select id="eds${d.id}"><option value="kisisel" ${d.scope=='kisisel'?'selected':''}>Kişisel</option>
  <option value="is" ${d.scope=='is'?'selected':''}>İş</option></select>
- <select id="edcat${d.id}"><option value="borc" ${d.category=='borc'?'selected':''}>Borç</option>
- <option value="kart" ${d.category=='kart'?'selected':''}>Kart</option>
- <option value="diger" ${d.category=='diger'?'selected':''}>Diğer</option></select>
+ <select id="edcat${d.id}"><option value="borc" selected>Borç</option></select>
+ <div class="mut">Sadece kişi veya kurumdan alınan borçlar burada olur.</div>
  <button onclick="saveDebt(${d.id})">Kaydet</button></div>
  ${deleteBtn(`del('/api/debts/${d.id}','${esc(d.creditor)} borcu','debts')`)}</div>`}
 // Gelir/gider filtresi (varsayılan: bu ay)
@@ -455,11 +457,13 @@ async function show(v){curView=v;const el=$('view');
   <div class="seg"><button onclick="show('people')">Kişiler</button>
   <button class="on" onclick="show('rec')">Düzenli ödemeler</button></div>
   <button class="addbtn" onclick="tog('rform')">＋ Yeni düzenli ödeme</button>
-  <div class="card" id="rform" style="display:none"><b>Yeni düzenli ödeme</b><input id="rn" placeholder="Ad (Windmill)">
+  <div class="card" id="rform" style="display:none"><b>Yeni düzenli ödeme</b><input id="rn" placeholder="Ad (TD Visa kart ödemesi)">
   <input id="ra" type="number" step="0.01" placeholder="Tutar $">
   <label class="mut">Sonraki vade</label><input id="rd" type="date">
   <input id="ri" type="number" value="30" placeholder="Kaç günde bir">
+  <select id="rcat">${catOptions('otomatik',true)}</select>
   <select id="rscope"><option value="kisisel">Kişisel</option><option value="is">İş</option></select>
+  <div class="mut">Kart, araba, mortgage ve sigorta kişisel gider sayılır.</div>
   <button onclick="addRec()">Ekle</button></div>
   <div class="card"><h2>Düzenli ödemeler (${rs.length})</h2><div class="mut">Ödeme tarihine göre</div></div>`+(rs.length?'':empty('🔁','Düzenli ödeme yok.'))+
   rs.map(r=>`<div class="card listcard" onclick="showDetail('rec',${r.id})"><div class="itemhead"><div><b>${esc(r.name)}</b><div class="mut">${fmtDate(r.next_due)}</div></div><div class="amt warn">${fmt(r.amount)}<small>›</small></div></div></div>`).join('')}
@@ -468,7 +472,9 @@ async function show(v){curView=v;const el=$('view');
   el.innerHTML=`
   <div class="card debtcard"><div class="mut">Toplam kalan borç</div><div class="big warn">${fmt(tot)}</div></div>
   <button class="addbtn" onclick="tog('dform')">＋ Yeni borç</button>
-  <div class="card" id="dform" style="display:none"><b>Yeni borç</b><input id="dc" placeholder="Kime (Fazlı, Canadian Tire)">
+  <div class="card" id="dform" style="display:none"><b>Yeni borç</b>
+  <div class="mut">Sadece kişi veya kurumdan alınan borçlar. Kart, araba, mortgage ve sigorta kişisel giderdir.</div>
+  <input id="dc" placeholder="Kime borçlusun (Fazlı gibi)">
   <input id="dt" type="number" step="0.01" placeholder="Toplam borç $">
   <input id="dd" placeholder="Açıklama (opsiyonel)">
   <label class="mut">Borç tarihi</label><input id="ddate" type="date" value="${todayStr()}">
@@ -488,7 +494,7 @@ async function savePerson(id){const b={name:$('epn'+id).value,rate_type:$('eprt'
  if($('epr'+id))b.role=$('epr'+id).value;actDetail(await api('/api/people/'+id,'PUT',b),'people',id)}
 async function addTx(){act(await api('/api/transactions','POST',{date:$('tdate').value||null,type:$('tt').value,scope:$('tscope').value,category:$('tcat').value,description:$('td').value,amount:$('ta').value,job_id:$('tjob').value||null,receivable:$('trec').checked}),'tx')}
 async function saveTx(id){actDetail(await api('/api/transactions/'+id,'PUT',{date:$('etd'+id).value||null,type:$('ett'+id).value,scope:$('ets'+id).value,category:$('etc'+id).value,description:$('etdesc'+id).value,amount:$('eta'+id).value,job_id:$('etjob'+id).value||null,receivable:$('etrec'+id).checked}),'tx',id)}
-async function addRec(){act(await api('/api/recurring','POST',{name:$('rn').value,amount:$('ra').value,next_due:$('rd').value,interval_days:$('ri').value,scope:$('rscope').value}),'rec')}
+async function addRec(){act(await api('/api/recurring','POST',{name:$('rn').value,amount:$('ra').value,next_due:$('rd').value,interval_days:$('ri').value,scope:$('rscope').value,category:$('rcat').value}),'rec')}
 async function saveRec(id){actDetail(await api('/api/recurring/'+id,'PUT',{name:$('ern'+id).value,amount:$('era'+id).value,next_due:$('erd'+id).value||null,interval_days:$('eri'+id).value,scope:$('ers'+id).value,category:$('erc'+id).value,active:$('eract'+id).checked}),'rec',id)}
 async function payRec(id){actDetail(await api('/api/recurring/'+id+'/paid','POST',{}),'rec',id)}
 async function addDebt(){act(await api('/api/debts','POST',{creditor:$('dc').value,total:$('dt').value,description:$('dd').value,date:$('ddate').value||null,due_date:$('ddue').value||null,scope:$('dscope').value}),'debts')}

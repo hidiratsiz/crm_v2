@@ -31,8 +31,9 @@ function jp_classify(string $desc, string $type = 'expense'): string {
         return 'musteri';
     }
     // Sıra önemli: kart adı geçen borç ödemesi karttır; sigorta arabadan önce.
-    if ($has(['kredi karti','kart odeme','kart odemesi','mastercard','visa','neo kart',
-              'walmart rewards','borc odemesi: canadian tire','borc odemesi: td',
+    if ($has(['kredi karti','kart odeme','kart odemesi','kart minimum','minimum odeme',
+              'mastercard','visa','neo kart',' kart ','walmart rewards',
+              'borc odemesi: canadian tire','borc odemesi: td',
               'borc odemesi: walmart','borc odemesi: neo'])) return 'kart';
     if ($has(['benzin','yakit','fuel','shell','esso','petro-canada','petro canada','costco gas'])) return 'benzin';
     if ($has(['sigorta','insurance','wsib'])) return 'sigorta';
@@ -54,6 +55,74 @@ function jp_classify(string $desc, string $type = 'expense'): string {
 }
 function jp_category_label(?string $cat): string {
     return JP_CATEGORY_LABELS[$cat] ?? ($cat ?: 'Diğer');
+}
+
+// Alex'in borç tanımı (17 Ara 2026): Borçlar bölümünde sadece kişilerden
+// veya kurumlardan alınan borçlar olur. Kredi kartı, araba, mortgage ve
+// sigorta ödemeleri borç değil, kişisel giderdir.
+function jp_is_personal_payment_text(string $desc): bool {
+    $d = ' ' . jp_norm($desc) . ' ';
+    $words = [
+        // Kredi kartı
+        'kredi karti','kart odeme','kart odemesi','kart minimum','minimum odeme',
+        'mastercard','visa','neo kart',' kart ','walmart rewards','canadian tire',
+        // Mortgage / ev
+        'mortgage','merix',
+        // Sigorta
+        'sigorta','insurance','wsib',
+        // Araba ödemesi/taksidi
+        'araba odeme','araba odemesi','araba taksit','araba kredi','ford','sienna',
+        'toyota','fusion','kredi taksidi','national bank loan','rbc loan','windmill',
+    ];
+    foreach ($words as $w) if (str_contains($d, $w)) return true;
+    return false;
+}
+function jp_is_personal_recurring(string $name, ?string $category): bool {
+    return in_array($category, ['kart','araba','ev','sigorta','telefon'], true)
+        || jp_is_personal_payment_text($name);
+}
+function jp_is_personal_payment_record(string $desc, ?string $category): bool {
+    return in_array($category, ['kart','sigorta','ev'], true)
+        || jp_is_personal_payment_text($desc);
+}
+function jp_is_personal_payment_debt(string $creditor, string $desc, ?string $category): bool {
+    return in_array($category, ['kart','araba','ev','sigorta'], true)
+        || jp_is_personal_payment_text($creditor . ' ' . $desc);
+}
+function jp_debt_creditor_from_text(string $desc): string {
+    $s = ' ' . trim($desc) . ' ';
+    $patterns = [
+        '/\bborç\s+aldım\b/iu','/\bborc\s+aldim\b/iu',
+        '/\bborç\s+alındı\b/iu','/\bborc\s+alindi\b/iu',
+        '/\bborç\s+alınan\b/iu','/\bborc\s+alinan\b/iu',
+        '/\bborçlandım\b/iu','/\bborclandim\b/iu',
+        '/\bborç\s+ödemesi\b/iu','/\bborc\s+odemesi\b/iu',
+        '/\bborcu\s+ödedim\b/iu','/\bborcu\s+odedim\b/iu',
+        '/\bborç\s+ödedim\b/iu','/\bborc\s+odedim\b/iu',
+        '/\bborç\b/iu','/\bborc\b/iu',
+        '/\baldım\b/iu','/\baldim\b/iu','/\balındı\b/iu','/\balindi\b/iu',
+        '/\bödemesi\b/iu','/\bodemesi\b/iu','/\bödeme\b/iu','/\bodeme\b/iu',
+        '/\bödedim\b/iu','/\bodedim\b/iu','/\bkapattım\b/iu','/\bkapattim\b/iu',
+        '/\bdan\b/iu','/\bden\b/iu','/\btan\b/iu','/\bten\b/iu',
+    ];
+    foreach ($patterns as $p) $s = preg_replace($p, ' ', $s);
+    $words = preg_split('/\s+/u', trim($s));
+    $clean = [];
+    foreach ($words as $w) {
+        $w = trim($w, " \t\n\r\0\x0B,.;:()[]{}");
+        // Fazlı'dan / Fazlıdan gibi ayrılma ekini at.
+        $w = preg_replace("/['’](dan|den|tan|ten)$/iu", '', $w);
+        if (preg_match('/^(.*\p{L})(dan|den|tan|ten)$/iu', $w, $m)
+            && mb_strlen($m[1], 'UTF-8') >= 3
+            && !in_array(jp_norm($w), ['adnan','sudan'], true)) {
+            $w = $m[1];
+        }
+        if ($w !== '') $clean[] = $w;
+    }
+    $creditor = trim(implode(' ', $clean));
+    if (in_array(jp_norm($creditor), ['kisi','kurum','kisi kurum','kurum kisi'], true))
+        $creditor = '';
+    return $creditor !== '' ? $creditor : 'Borç alınan kişi';
 }
 
 function jp_config(): array {
@@ -461,26 +530,73 @@ function jp_import_ledger(string $text): array {
     return ['imported' => $n, 'skipped' => $skip];
 }
 
-function jp_quick_parse(string $text): int {
+function jp_quick_parse_result(string $text): array {
     // Hızlı kayıt tek satır: "50 benzin", "350 Mariam", "350 gelir Mariam",
-    // "50 gider benzin", "20 özel kahve". Tutar ilk, gerisi açıklama.
+    // "50 gider benzin", "20 özel kahve", "700 borç Fazlı",
+    // "250 TD Visa kart". Tutar ilk, gerisi açıklama.
     $parts = preg_split('/\s+/', trim($text));
-    if (count($parts) < 2) throw new InvalidArgumentException('örnek: 50 benzin veya 350 Mariam');
+    if (count($parts) < 2) throw new InvalidArgumentException('örnek: 50 benzin veya 700 borç Fazlı');
     $amount = (float)str_replace(['$', ','], ['', '.'], $parts[0]);
     if ($amount <= 0) throw new InvalidArgumentException('tutar pozitif olmalı, örnek: 50 benzin');
     $rest = array_slice($parts, 1);
-    $typ = null; $scope = 'is';
+    $typ = null; $scope = 'is'; $scopeExplicit = false;
     // gelir/gider ve özel/iş kelimeleri açıklamada değil, yöndür
     $kept = [];
     foreach ($rest as $w) {
         $n = jp_norm($w);
         if ($n === 'gelir') { $typ = 'income'; continue; }
         if ($n === 'gider') { $typ = 'expense'; continue; }
-        if (in_array($n, ['ozel','kisisel'], true)) { $scope = 'kisisel'; continue; }
-        if ($n === 'is') { $scope = 'is'; continue; }
+        if (in_array($n, ['ozel','kisisel'], true)) { $scope = 'kisisel'; $scopeExplicit = true; continue; }
+        if ($n === 'is') { $scope = 'is'; $scopeExplicit = true; continue; }
         $kept[] = $w;
     }
     $desc = implode(' ', $kept);
+    $norm = ' ' . jp_norm($desc) . ' ';
+    $hasDebtWord = str_contains($norm, 'borc');
+    $debtPayment = (bool)preg_match('/borc (odemesi|odedim|kapat)|borcu (odedim|kapat)/', $norm);
+    $personalPayment = jp_is_personal_payment_text($desc)
+        || (bool)preg_match('/\baraba\b/', $norm);
+
+    // "borç ödemesi" yeni borç açmaz: açık borçla eşleşirse o borcu azaltır,
+    // eşleşmezse kişisel gider olur.
+    if ($debtPayment || ($hasDebtWord && $typ === 'expense' && !$personalPayment)) {
+        $creditor = jp_debt_creditor_from_text($desc);
+        $match = null;
+        foreach (jp_debts() as $d) {
+            if ($d['remaining'] <= 0) continue;
+            $cn = jp_norm((string)$d['creditor']);
+            if ($cn !== '' && (str_contains($norm, $cn) || jp_norm($creditor) === $cn)) {
+                if (!$match || mb_strlen($cn, 'UTF-8') > mb_strlen(jp_norm((string)$match['creditor']), 'UTF-8'))
+                    $match = $d;
+            }
+        }
+        if ($match) {
+            jp_debt_pay((int)$match['id'], $amount);
+            return ['id' => (int)$match['id'], 'kind' => 'debt_payment',
+                    'creditor' => $match['creditor']];
+        }
+        $cat = jp_classify($desc, 'expense');
+        if ($cat === 'diger') $cat = 'borc';
+        $id = jp_run("INSERT INTO jp2_transactions(date,type,scope,category,description,amount,source)
+                      VALUES(?,'expense','kisisel',?,?,?,'quick')",
+                     [jp_today(), $cat, $desc, $amount]);
+        return ['id' => $id, 'kind' => 'expense', 'scope' => 'kisisel', 'category' => $cat];
+    }
+
+    // Kart/mortgage/sigorta/araba borç değildir; "borç" kelimesi geçse bile
+    // kişisel gidere gider. Kişi/kurum borcu Borçlar bölümüne açılır.
+    if ($hasDebtWord && !$personalPayment && $typ !== 'expense') {
+        $creditor = jp_debt_creditor_from_text($desc);
+        $id = jp_run('INSERT INTO jp2_debts(creditor,total,description,due_date,scope,category,date)
+                      VALUES(?,?,?,?,?,?,?)',
+                     [$creditor, $amount, 'Hızlı kayıt: ' . $desc, null,
+                      $scopeExplicit ? $scope : 'kisisel', 'borc', jp_today()]);
+        return ['id' => $id, 'kind' => 'debt', 'creditor' => $creditor];
+    }
+    if ($personalPayment) {
+        $typ = 'expense';
+        if (!$scopeExplicit) $scope = 'kisisel';
+    }
     if (!$typ && jp_classify($desc, 'income') === 'borc') $typ = 'borc_giris';
     if (!$typ) {
         // Yön söylenmediyse açıklamadan anla: benzin/yemek/kart vb. gider,
@@ -489,22 +605,31 @@ function jp_quick_parse(string $text): int {
         $typ = $catGuess !== 'diger' ? 'expense' : 'income';
     }
     $cat = jp_classify($desc, $typ);
-    return jp_run("INSERT INTO jp2_transactions(date,type,scope,category,description,amount,source)
-                   VALUES(?,?,?,?,?,?,'quick')", [jp_today(), $typ, $scope, $cat, $desc, $amount]);
+    if ($typ === 'expense' && jp_is_personal_payment_record($desc, $cat) && !$scopeExplicit)
+        $scope = 'kisisel';
+    $id = jp_run("INSERT INTO jp2_transactions(date,type,scope,category,description,amount,source)
+                  VALUES(?,?,?,?,?,?,'quick')", [jp_today(), $typ, $scope, $cat, $desc, $amount]);
+    return ['id' => $id, 'kind' => $typ, 'scope' => $scope, 'category' => $cat];
+}
+function jp_quick_parse(string $text): int {
+    return (int)jp_quick_parse_result($text)['id'];
 }
 
 // Mevcut kayıtların grubunu açıklamadan yeniden ata (elle değiştirilmiş
 // gruplar da açıklamaya göre güncellenir; sadece tam yetkili çalıştırır).
 function jp_reclassify_all(): array {
     $changed = 0; $total = 0; $byCat = [];
-    foreach (jp_rows('SELECT id,type,category,description FROM jp2_transactions') as $t) {
+    foreach (jp_rows('SELECT id,type,scope,category,description FROM jp2_transactions') as $t) {
         $total++;
         $cat = jp_classify((string)$t['description'], (string)$t['type']);
         $byCat[$cat] = ($byCat[$cat] ?? 0) + 1;
         $newType = ($t['type'] === 'income' && $cat === 'borc') ? 'borc_giris' : $t['type'];
-        if ($cat !== $t['category'] || $newType !== $t['type']) {
-            jp_exec('UPDATE jp2_transactions SET category=?, type=? WHERE id=?',
-                    [$cat, $newType, (int)$t['id']]);
+        $newScope = ($newType === 'expense'
+            && jp_is_personal_payment_record((string)$t['description'], $cat))
+            ? 'kisisel' : $t['scope'];
+        if ($cat !== $t['category'] || $newType !== $t['type'] || $newScope !== $t['scope']) {
+            jp_exec('UPDATE jp2_transactions SET category=?, type=?, scope=? WHERE id=?',
+                    [$cat, $newType, $newScope, (int)$t['id']]);
             $changed++;
         }
     }

@@ -252,9 +252,14 @@ try {
         $cat = $body['category'] ?? '';
         if ($cat === '' || $cat === 'otomatik' || $cat === 'diger')
             $cat = jp_classify((string)($body['description'] ?? ''), (string)$body['type']);
+        $scope = $body['scope'] ?? 'is';
+        // Kart, mortgage, sigorta ve araba ödemesi borç değil kişisel giderdir.
+        if ($body['type'] === 'expense'
+            && jp_is_personal_payment_record((string)($body['description'] ?? ''), $cat))
+            $scope = 'kisisel';
         $tid = jp_run('INSERT INTO jp2_transactions(date,type,scope,category,description,amount,job_id,person_id,receivable)
                        VALUES(?,?,?,?,?,?,?,?,?)',
-            [$body['date'] ?? jp_today(), $body['type'], $body['scope'] ?? 'is',
+            [$body['date'] ?? jp_today(), $body['type'], $scope,
              $cat, $body['description'] ?? '', (float)$body['amount'],
              $jid ?: null, $body['person_id'] ?? null, !empty($body['receivable']) ? 1 : 0]);
         jp_json(['id' => $tid, 'category' => $cat, 'category_label' => jp_category_label($cat)], 201);
@@ -267,7 +272,8 @@ try {
     if (preg_match('#^/transactions/(\d+)$#', $route, $m) && in_array($method, ['PUT','PATCH'], true)) {
         $needFull();
         $tid = (int)$m[1];
-        if (!jp_one('SELECT 1 x FROM jp2_transactions WHERE id=?', [$tid])) jp_json(['error' => 'yok'], 404);
+        $existing = jp_one('SELECT * FROM jp2_transactions WHERE id=?', [$tid]);
+        if (!$existing) jp_json(['error' => 'yok'], 404);
         $f = jp_pick($body, ['date'=>'date?','type'=>'str','scope'=>'str','category'=>'str',
                               'description'=>'str','amount'=>'float','job_id'=>'int?',
                               'person_id'=>'int?','receivable'=>'bool']);
@@ -275,6 +281,12 @@ try {
             jp_json(['error' => 'type income|expense|borc_giris olmalı'], 400);
         if (isset($f['scope']) && !in_array($f['scope'], ['is','kisisel','belirsiz'], true))
             jp_json(['error' => 'scope is|kisisel|belirsiz olmalı'], 400);
+        $resultType = $f['type'] ?? $existing['type'];
+        $resultDesc = $f['description'] ?? $existing['description'];
+        $resultCat = $f['category'] ?? $existing['category'];
+        if ($resultType === 'expense'
+            && jp_is_personal_payment_record((string)$resultDesc, $resultCat))
+            $f['scope'] = 'kisisel';
         if ($f) jp_update_row('jp2_transactions', $tid, $f);
         // Borç ödemesi gideri düzenlendiyse ödeme kaydını da eşitle
         if (isset($f['amount']) || isset($f['date']))
@@ -289,7 +301,7 @@ try {
     }
     if ($method === 'POST' && $route === '/quick') {
         $needFull();
-        jp_json(['id' => jp_quick_parse((string)$body['text'])], 201);
+        jp_json(jp_quick_parse_result((string)$body['text']), 201);
     }
     if ($method === 'GET' && $route === '/recurring') {
         $needFull();
@@ -300,10 +312,12 @@ try {
         $rcat = $body['category'] ?? '';
         if ($rcat === '' || $rcat === 'otomatik' || $rcat === 'diger')
             $rcat = jp_classify((string)$body['name'], 'expense');
+        $rscope = $body['scope'] ?? 'kisisel';
+        if (jp_is_personal_recurring((string)$body['name'], $rcat)) $rscope = 'kisisel';
         $rid = jp_run('INSERT INTO jp2_recurring(name,amount,category,scope,interval_days,next_due)
                        VALUES(?,?,?,?,?,?)',
             [$body['name'], (float)$body['amount'], $rcat,
-             $body['scope'] ?? 'kisisel', (int)($body['interval_days'] ?? 30), $body['next_due'] ?? null]);
+             $rscope, (int)($body['interval_days'] ?? 30), $body['next_due'] ?? null]);
         jp_json(['id' => $rid], 201);
     }
     if (preg_match('#^/recurring/(\d+)$#', $route, $m) && $method === 'GET') {
@@ -314,9 +328,16 @@ try {
     if (preg_match('#^/recurring/(\d+)$#', $route, $m) && in_array($method, ['PUT','PATCH'], true)) {
         $needFull();
         $rid = (int)$m[1];
-        if (!jp_one('SELECT 1 x FROM jp2_recurring WHERE id=?', [$rid])) jp_json(['error' => 'yok'], 404);
+        $existing = jp_one('SELECT * FROM jp2_recurring WHERE id=?', [$rid]);
+        if (!$existing) jp_json(['error' => 'yok'], 404);
         $f = jp_pick($body, ['name'=>'str','amount'=>'float','category'=>'str','scope'=>'str',
                               'interval_days'=>'int','next_due'=>'date?','active'=>'bool']);
+        if (isset($f['scope']) && !in_array($f['scope'], ['is','kisisel','belirsiz'], true))
+            jp_json(['error' => 'scope is|kisisel|belirsiz olmalı'], 400);
+        $resultName = $f['name'] ?? $existing['name'];
+        $resultCat = $f['category'] ?? $existing['category'];
+        if (jp_is_personal_recurring((string)$resultName, $resultCat))
+            $f['scope'] = 'kisisel';
         if ($f) jp_update_row('jp2_recurring', $rid, $f);
         jp_json(jp_one('SELECT * FROM jp2_recurring WHERE id=?', [$rid]));
     }
@@ -344,11 +365,14 @@ try {
         $needFull();
         if (empty($body['creditor']) || !isset($body['total']) || (float)$body['total'] <= 0)
             jp_json(['error' => 'creditor ve pozitif total gerekli'], 400);
+        if (jp_is_personal_payment_debt((string)$body['creditor'],
+                (string)($body['description'] ?? ''), $body['category'] ?? 'borc'))
+            jp_json(['error' => 'Kart, araba, mortgage ve sigorta borç değildir; kişisel gider veya düzenli ödeme olarak ekleyin'], 400);
         $did = jp_run('INSERT INTO jp2_debts(creditor,total,description,due_date,scope,category,date)
                        VALUES(?,?,?,?,?,?,?)',
             [$body['creditor'], (float)$body['total'], $body['description'] ?? '',
              $body['due_date'] ?? null, $body['scope'] ?? 'kisisel',
-             $body['category'] ?? 'borc', $body['date'] ?? jp_today()]);
+             'borc', $body['date'] ?? jp_today()]);
         jp_json(jp_debt_detail($did), 201);
     }
     if (preg_match('#^/debts/(\d+)$#', $route, $m) && $method === 'GET') {
@@ -359,12 +383,19 @@ try {
     if (preg_match('#^/debts/(\d+)$#', $route, $m) && in_array($method, ['PUT','PATCH'], true)) {
         $needFull();
         $did = (int)$m[1];
-        if (!jp_one('SELECT 1 x FROM jp2_debts WHERE id=?', [$did])) jp_json(['error' => 'yok'], 404);
+        $existing = jp_one('SELECT * FROM jp2_debts WHERE id=?', [$did]);
+        if (!$existing) jp_json(['error' => 'yok'], 404);
         $f = jp_pick($body, ['creditor'=>'str','total'=>'float','description'=>'str',
                               'due_date'=>'date?','scope'=>'str','category'=>'str','date'=>'date?']);
         if (isset($f['total']) && $f['total'] <= 0) jp_json(['error' => 'total pozitif olmalı'], 400);
         if (isset($f['scope']) && !in_array($f['scope'], ['is','kisisel'], true))
             jp_json(['error' => 'scope is|kisisel olmalı'], 400);
+        $resultCreditor = $f['creditor'] ?? $existing['creditor'];
+        $resultDesc = $f['description'] ?? $existing['description'];
+        $resultCat = $f['category'] ?? $existing['category'];
+        if (jp_is_personal_payment_debt((string)$resultCreditor, (string)$resultDesc, $resultCat))
+            jp_json(['error' => 'Kart, araba, mortgage ve sigorta borç değildir; kişisel gider veya düzenli ödeme olarak ekleyin'], 400);
+        $f['category'] = 'borc';
         if ($f) jp_update_row('jp2_debts', $did, $f);
         jp_json(jp_debt_detail($did)); // kalan/durum yeniden hesaplanır
     }

@@ -30,15 +30,22 @@ frameworksüz PHP (PDO) + MySQL ile yazıldı. Python prototipindeki
   Tekrarlayan). Listede kayıtlar kişi/iş adıyla görünür, üstte başlık +
   "Ana sayfaya dön" ve filtreyi temizleme düğmesi vardır. Dönem neti
   listede de aynı tanımla süzülür (gelir - yalnızca iş gideri).
-- Borç girişi (`type: borc_giris`): alınan borç listede görünür ama gelir
-  ve net toplamlarına katılmaz; ana ekranda ayrı satırda gösterilir
-- Tekrarlayanlar + vade listesi, "ödendi" akışı
-- Borçlarım: kime ne kadar borç, vade/gecikme, kısmi ödeme (ödeme gider
-  işlenir, kalan otomatik azalır, bitince kapanır); ana ekranda toplam kalan
+- Borç girişi (`type: borc_giris`): eski aktarım kayıtlarında alınan borç
+  listede görünür ama gelir ve net toplamlarına katılmaz.
+- Tekrarlayanlar + vade listesi, "ödendi" akışı. Kredi kartı minimumları,
+  araba ödemeleri, mortgage ve sigortalar borç değildir; düzenli ödemelerde
+  kişisel gider olarak işaretlenir.
+- Borçlarım: sadece kişilerden veya kurumlardan alınan borçlar. Kime ne
+  kadar borç, vade/gecikme, kısmi ödeme (ödeme gider işlenir, kalan otomatik
+  azalır, bitince kapanır). Kart, araba, mortgage ve sigorta borç olarak
+  açılamaz.
 - Ana ekran: bugün/son 1 hafta/son 1 ay gelir, yalnızca iş gideri ve net
   (kişisel/belirsiz giderler hariç), bekleyen tahsilat, kişilere ödenecek
-- Hızlı kayıt tek satır: `50 benzin`, `350 Mariam`, `20 özel kahve`
-  (eski `350 gelir Mariam` biçimi de çalışır; yön/grup açıklamadan anlaşılır)
+- Hızlı kayıt tek satır: `50 benzin`, `350 Mariam`, `20 özel kahve`,
+  `700 borç Fazlı`, `250 TD Visa kart` (eski `350 gelir Mariam` biçimi de
+  çalışır; yön/grup açıklamadan anlaşılır). "Borç" geçen kayıt Borçlar
+  bölümüne gider; kart/mortgage/sigorta/araba ödemesi kişisel gider olur.
+  "Borç ödemesi Fazlı" açık borcu azaltır.
 - Ajan API'si: anahtarlı REST, kişi bazlı yetki (ortak ajanı sadece ortak
   olduğu işleri görür/girer, kişisel kayıtları göremez)
 - Türkçe telefon arayüzü, şifreli giriş
@@ -87,11 +94,11 @@ Adres biçimi: `api.php?r=/summary` — .htaccess ile `/api/summary` de olur.
 | `GET/POST /transactions` | gelir/gider; filtre `?from=&to=&scope=&category=&type=&q=`; `job_id` boş = işsiz, `scope: is|kisisel|belirsiz`, kategori boş/`otomatik` ise açıklamadan atanır, `receivable:true`, `person_id` + kategori `ortak payi`/`yevmiye` = kişiye ödeme |
 | `POST /transactions/reclassify` | tüm kayıtların grubunu açıklamadan yeniden ata |
 | `GET /categories` | grup listesi (anahtar + Türkçe etiket) |
-| `POST /quick` | `{"text":"50 benzin"}` veya `{"text":"350 Mariam"}` |
-| `GET/POST /recurring`, `POST /recurring/<id>/paid` | tekrarlayanlar |
+| `POST /quick` | `{"text":"50 benzin"}`, `{"text":"700 borç Fazlı"}` (borç açar) veya `{"text":"250 TD Visa kart"}` (kişisel gider) |
+| `GET/POST /recurring`, `POST /recurring/<id>/paid` | tekrarlayanlar; kart/araba/mortgage/sigorta kişisel gider işaretlenir |
 | `POST /api-keys` | yeni anahtar; kişi bazlı: `{"label":"ortak ajanı","person_id":2}`, tam yetki: `{"full":true}` |
 | `POST /import-ledger` | `{"csv":"..."}` defter aktarımı |
-| `GET/POST /debts` | borç listesi (toplam/ödenen/kalan/vade/gecikme) / yeni borç `{"creditor":"Fazlı","total":700}` |
+| `GET/POST /debts` | kişi/kurum borçları listesi (toplam/ödenen/kalan/vade/gecikme) / yeni borç `{"creditor":"Fazlı","total":700}`; kart/araba/mortgage/sigorta reddedilir |
 | `GET /debts/<id>` | borç detayı + ödemeler |
 | `POST /debts/<id>/pay` | `{"amount":200}` kısmi ödeme; gider işlenir, kalan azalır |
 | `PUT/PATCH /jobs/<id>`, `/people/<id>`, `/transactions/<id>`, `/recurring/<id>`, `/debts/<id>` | düzenle (kısmi alan gönderilebilir; işte `partners` da güncellenir) |
@@ -120,12 +127,10 @@ curl -X POST "$BASE/api.php?r=/debts" -H "X-Api-Key: $KEY" -H 'Content-Type: app
 # İsimsiz arkadaş $300
 curl -X POST "$BASE/api.php?r=/debts" -H "X-Api-Key: $KEY" -H 'Content-Type: application/json' \
   -d '{"creditor":"Arkadaş","total":300,"description":"Arkadaş borcu"}'
-# Canadian Tire kart minimumu $523,26 (gecikmiş, vade 15 Ara 2026)
-curl -X POST "$BASE/api.php?r=/debts" -H "X-Api-Key: $KEY" -H 'Content-Type: application/json' \
-  -d '{"creditor":"Canadian Tire","total":523.26,"description":"Kart minimumu","due_date":"2026-12-15","category":"kart"}'
-# TD Visa minimumu $130,70 (vade 21 Ara 2026)
-curl -X POST "$BASE/api.php?r=/debts" -H "X-Api-Key: $KEY" -H 'Content-Type: application/json' \
-  -d '{"creditor":"TD Visa","total":130.70,"description":"Kart minimumu","due_date":"2026-12-21","category":"kart"}'
+# Kart ödemesi borç değildir: düzenli ödeme / kişisel gider olarak eklenir.
+# TD Visa kart ödemesi $250 (vade 21 Ara 2026)
+curl -X POST "$BASE/api.php?r=/recurring" -H "X-Api-Key: $KEY" -H 'Content-Type: application/json' \
+  -d '{"name":"TD Visa kart ödemesi","amount":250,"category":"kart","scope":"kisisel","interval_days":30,"next_due":"2026-12-21"}'
 # Ödeme örneği (kısmi): 1 no'lu borca $200
 curl -X POST "$BASE/api.php?r=/debts/1/pay" -H "X-Api-Key: $KEY" -H 'Content-Type: application/json' \
   -d '{"amount":200}'
