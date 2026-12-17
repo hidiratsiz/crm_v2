@@ -149,3 +149,5 @@ farklı. İki çözümden biri:
 <!-- deploy tetikleme: DB_PASS_V2 + schema sonrasi test deploy, 2026-12-16 -->
 
 <!-- deploy tetikleme: 16 Ara 2026 APP_PASSWORD guncellendi -->
+
+<!-- deploy tetikleme: APP_PASSWORD production environment guncellemesi sonrasi, 16 Ara 2026 -->
