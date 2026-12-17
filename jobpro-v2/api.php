@@ -213,15 +213,20 @@ try {
         // Filtre: ?from=2026-12-01&to=2026-12-31&scope=is|kisisel|belirsiz
         //         &category=benzin&type=income|expense|borc_giris&q=arama
         $where = []; $args = [];
-        if (!empty($_GET['from'])) { $where[] = 'date>=?'; $args[] = $_GET['from']; }
-        if (!empty($_GET['to'])) { $where[] = 'date<=?'; $args[] = $_GET['to']; }
-        if (!empty($_GET['scope'])) { $where[] = 'scope=?'; $args[] = $_GET['scope']; }
-        if (!empty($_GET['category'])) { $where[] = 'category=?'; $args[] = $_GET['category']; }
-        if (!empty($_GET['type'])) { $where[] = 'type=?'; $args[] = $_GET['type']; }
-        if (!empty($_GET['q'])) { $where[] = 'description LIKE ?'; $args[] = '%' . $_GET['q'] . '%'; }
-        $sql = 'SELECT * FROM jp2_transactions'
+        if (!empty($_GET['from'])) { $where[] = 't.date>=?'; $args[] = $_GET['from']; }
+        if (!empty($_GET['to'])) { $where[] = 't.date<=?'; $args[] = $_GET['to']; }
+        if (!empty($_GET['scope'])) { $where[] = 't.scope=?'; $args[] = $_GET['scope']; }
+        if (!empty($_GET['category'])) { $where[] = 't.category=?'; $args[] = $_GET['category']; }
+        if (!empty($_GET['type'])) { $where[] = 't.type=?'; $args[] = $_GET['type']; }
+        if (!empty($_GET['q'])) { $where[] = 't.description LIKE ?'; $args[] = '%' . $_GET['q'] . '%'; }
+        // person_name/job_title: ana sayfa toplamından listeye inince
+        // "kimden ne kadar alınmış" görünsün diye.
+        $sql = 'SELECT t.*, p.name AS person_name, j.title AS job_title'
+             . ' FROM jp2_transactions t'
+             . ' LEFT JOIN jp2_people p ON p.id=t.person_id'
+             . ' LEFT JOIN jp2_jobs j ON j.id=t.job_id'
              . ($where ? ' WHERE ' . implode(' AND ', $where) : '')
-             . ' ORDER BY date IS NULL,date DESC,id DESC';
+             . ' ORDER BY t.date IS NULL,t.date DESC,t.id DESC';
         $rows = jp_rows($sql, $args);
         foreach ($rows as &$r) $r['category_label'] = jp_category_label($r['category']);
         unset($r);

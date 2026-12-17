@@ -22,6 +22,14 @@ frameworksüz PHP (PDO) + MySQL ile yazıldı. Python prototipindeki
 - Ana ekran: içinde bulunulan ayın toplamı (gelir, iş gideri, özel gider,
   belirsiz varsa o da, net) + ayın grup dökümü; altında bugün/son hafta/
   son 30 gün (gider sadece iş).
+- Ana sayfadaki her toplam tıklanabilir: tıklayınca ilgili sekme, o toplamın
+  dönem + tür + grup filtresi otomatik uygulanmış açılır (bu ay/bugün/son
+  hafta/son 30 gün gelir, iş/özel/belirsiz gider, alt gruplar, net, borç
+  girişi; bekleyen tahsilat → İşler, kişilere ödenecek → Kişiler, toplam
+  kalan borç ve borç vadeleri → Borçlarım, tekrarlayan vadeler →
+  Tekrarlayan). Listede kayıtlar kişi/iş adıyla görünür, üstte başlık +
+  "Ana sayfaya dön" ve filtreyi temizleme düğmesi vardır. Dönem neti
+  listede de aynı tanımla süzülür (gelir - yalnızca iş gideri).
 - Borç girişi (`type: borc_giris`): alınan borç listede görünür ama gelir
   ve net toplamlarına katılmaz; ana ekranda ayrı satırda gösterilir
 - Tekrarlayanlar + vade listesi, "ödendi" akışı

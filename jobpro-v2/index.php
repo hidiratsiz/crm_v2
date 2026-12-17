@@ -38,6 +38,11 @@ details.sub>summary{font-size:16px;padding-left:10px}
 .txrow .btns button{min-height:44px;padding:8px;font-size:14px}
 .tag{display:inline-block;background:#334155;border-radius:999px;padding:2px 10px;font-size:13px;color:#cbd5e1}
 label.flabel{color:#94a3b8;font-size:14px}
+.row.tap{cursor:pointer;min-height:52px;align-items:center;border-radius:10px;padding-left:8px;padding-right:8px;margin:0 -8px}
+.row.tap:active{background:#334155}
+.row.tap .arr{color:#60a5fa;font-weight:800;margin-left:8px}
+.taphead{cursor:pointer}.taphead:active{opacity:.75}
+.hint{color:#60a5fa;font-size:14px;font-weight:600}
 </style></head><body>
 <header>JobPro Yeni</header>
 <div id="login" class="card"><input id="pw" type="password" placeholder="Şifre">
@@ -79,8 +84,14 @@ async function del(url,label,v){if(!confirm(label+' silinsin mi? Bu işlem geri 
 const btns=(box,delCall)=>`<div class="btns"><button class="ghost" onclick="tog('${box}')">Düzenle</button>
 <button class="danger" onclick="${delCall}">Sil</button></div>`;
 // Gelir/gider filtresi (varsayılan: bu ay)
-const txF={preset:'month',from:todayStr().slice(0,8)+'01',to:todayStr(),scope:'',type:'',category:'',q:''};
-function txPreset(p){txF.preset=p;const t=todayStr();
+const txF={preset:'month',from:todayStr().slice(0,8)+'01',to:todayStr(),scope:'',type:'',category:'',q:'',mode:'',title:''};
+const dstr=d=>/^\d{4}-\d{2}-\d{2}$/.test(String(d||''))?String(d):'';
+// Ana sayfadaki bir toplama tıklayınca: filtreyi o toplamın dönem+tür+grup
+// değerleriyle kurup Gelir/Gider listesini açar (kimden ne kadar görünür).
+function goTx(o){Object.assign(txF,{preset:'',from:'',to:'',scope:'',type:'',category:'',q:'',mode:'',title:''},o);show('tx')}
+function goHome(){txF.title='';show('home')}
+function clearTxFilter(){Object.assign(txF,{scope:'',type:'',category:'',q:'',mode:'',title:''});txPreset('month')}
+function txPreset(p){txF.preset=p;txF.mode='';txF.title='';const t=todayStr();
  if(p=='month'){txF.from=t.slice(0,8)+'01';txF.to=t}
  if(p=='30'){const d=new Date(t+'T12:00:00');d.setDate(d.getDate()-29);
   txF.from=d.toISOString().slice(0,10);txF.to=t}
@@ -89,10 +100,13 @@ function txPreset(p){txF.preset=p;const t=todayStr();
 async function renderTxList(){const box=$('txlist');if(!box)return;
  const q=new URLSearchParams();
  if(txF.from)q.set('from',txF.from);if(txF.to)q.set('to',txF.to);
- if(txF.scope)q.set('scope',txF.scope);if(txF.type)q.set('type',txF.type);
+ // mode=net_is: ana sayfa dönem neti (gelir - yalnızca iş gideri);
+ // tür/kapsam sunucuya gönderilmez, liste aşağıda aynı tanımla süzülür.
+ if(txF.mode!='net_is'){if(txF.scope)q.set('scope',txF.scope);if(txF.type)q.set('type',txF.type)}
  if(txF.category)q.set('category',txF.category);if(txF.q)q.set('q',txF.q);
- const ts=await api('/api/transactions'+(q.toString()?'?'+q.toString():''));
+ let ts=await api('/api/transactions'+(q.toString()?'?'+q.toString():''));
  if(ts.error){box.innerHTML=`<div class="card">${esc(ts.error)}</div>`;return}
+ if(txF.mode=='net_is')ts=ts.filter(t=>t.type=='income'||(t.type=='expense'&&t.scope=='is'));
  const sum=f=>ts.filter(f).reduce((a,t)=>a+Number(t.amount),0);
  const inc=sum(t=>t.type=='income'), loanIn=sum(t=>t.type=='borc_giris'),
   be=sum(t=>t.type=='expense'&&t.scope=='is'),
@@ -107,7 +121,7 @@ async function renderTxList(){const box=$('txlist');if(!box)return;
  const txCard=t=>`<div class="txrow">
    <div class="top"><span>${esc(t.description)||'(açıklama yok)'}</span>
    <b class="${t.type=='income'?'pos':t.type=='borc_giris'?'':'neg'}">${t.type=='expense'?'-':'+'}${fmt(t.amount)}</b></div>
-   <div class="mut">${fmtDate(t.date)} · ${t.type=='borc_giris'?'Borç girişi (gelir değil) · ':''}${scopeLabel(t.scope)}${t.job_id?' · iş#'+t.job_id:''}${t.receivable==1?' · alınacak':''}</div>
+   <div class="mut">${fmtDate(t.date)} · ${t.type=='borc_giris'?'Borç girişi (gelir değil) · ':''}${scopeLabel(t.scope)}${t.person_name?' · '+esc(t.person_name):''}${t.job_title?' · '+esc(t.job_title):(t.job_id?' · iş#'+t.job_id:'')}${t.receivable==1?' · alınacak':''}</div>
    ${btns('et'+t.id,`del('/api/transactions/${t.id}','Bu kayıt','tx')`)}
    <div class="editbox" id="et${t.id}"><b>Kaydı düzenle</b>
    <label class="flabel">Tarih</label><input id="etd${t.id}" type="date" value="${t.date||''}">
@@ -124,14 +138,16 @@ async function renderTxList(){const box=$('txlist');if(!box)return;
    <input id="etjob${t.id}" type="number" value="${t.job_id||''}" placeholder="İş no (boş olabilir)">
    <label><input id="etrec${t.id}" type="checkbox" style="width:auto;min-height:0" ${t.receivable==1?'checked':''}> Müşteriden alınacak</label>
    <button onclick="saveTx(${t.id})">Kaydet</button></div></div>`;
+ const keep={from:txF.from,to:txF.to};
+ const trow=(label,val,cls,call)=>`<div class="row tap" onclick="${call}"><span>${label}</span><span><b class="${cls}">${fmt(val)}</b><span class="arr">›</span></span></div>`;
  box.innerHTML=`
-  <div class="card"><b>Toplamlar</b> <span class="mut">(${ts.length} kayıt)</span>
-  <div class="row"><span>Gelir</span><b class="pos">${fmt(inc)}</b></div>
-  ${loanIn>0?`<div class="row"><span>Borç girişi (gelire katılmaz)</span><b>${fmt(loanIn)}</b></div>`:''}
-  <div class="row"><span>İş gideri</span><b class="neg">${fmt(be)}</b></div>
-  <div class="row"><span>Özel gider</span><b class="neg">${fmt(pe)}</b></div>
-  ${ue>0?`<div class="row"><span>Belirsiz gider</span><b class="neg">${fmt(ue)}</b></div>`:''}
-  <div class="row"><span><b>Net</b></span><b class="${net>=0?'pos':'neg'}">${fmt(net)}</b></div></div>`
+  <div class="card"><b>Toplamlar</b> <span class="mut">(${ts.length} kayıt) · toplama tıkla, listesini gör</span>
+  ${trow('Gelir',inc,'pos',`goTx({from:'${keep.from}',to:'${keep.to}',type:'income',title:'Gelirler'})`)}
+  ${loanIn>0?trow('Borç girişi (gelire katılmaz)',loanIn,'',`goTx({from:'${keep.from}',to:'${keep.to}',type:'borc_giris',title:'Borç girişleri'})`):''}
+  ${trow('İş gideri',be,'neg',`goTx({from:'${keep.from}',to:'${keep.to}',type:'expense',scope:'is',title:'İş giderleri'})`)}
+  ${trow('Özel gider',pe,'neg',`goTx({from:'${keep.from}',to:'${keep.to}',type:'expense',scope:'kisisel',title:'Özel giderler'})`)}
+  ${ue>0?trow('Belirsiz gider',ue,'neg',`goTx({from:'${keep.from}',to:'${keep.to}',type:'expense',scope:'belirsiz',title:'Belirsiz giderler'})`):''}
+  ${trow('<b>Net</b>',net,net>=0?'pos':'neg',`goTx({from:'${keep.from}',to:'${keep.to}',title:'Gelir ve giderler (net)'})`)}</div>`
  +sections.filter(([,rows])=>rows.length).map(([title,rows])=>{
    const total=rows.reduce((a,t)=>a+Number(t.amount),0);
    const byCat={};rows.forEach(t=>{(byCat[t.category]=byCat[t.category]||[]).push(t)});
@@ -156,26 +172,28 @@ async function show(v){curView=v;const el=$('view');
  window.scrollTo(0,0);
  if(v=='home'){const s=await api('/api/summary');if(s.error){el.innerHTML=`<div class="card"><b>Hata</b><p>${esc(s.error)}</p></div>`;return}
   const dues=s.upcoming_dues||(s.upcoming_recurring||[]).map(r=>({kind:'tekrarlayan',name:r.name,date:r.next_due,amount:r.amount,overdue:false}));
+  const hrow=(label,val,cls,call)=>`<div class="row tap" onclick="${call}"><span>${label}</span><span><b class="${cls}">${fmt(val)}</b><span class="arr">›</span></span></div>`;
   const period=(label,p)=>`<div style="margin-top:12px"><b>${label}</b>
    <span class="mut">${fmtDate(p.from)}${p.from!=p.to?' – '+fmtDate(p.to):''}</span>
-   <div class="row"><span>Gelir</span><b class="pos">${fmt(p.income)}</b></div>
-   ${p.loan_in>0?`<div class="row"><span>Borç girişi (gelire katılmaz)</span><b>${fmt(p.loan_in)}</b></div>`:''}
-   <div class="row"><span>İş gideri</span><b class="neg">${fmt(p.business_expense??p.expense)}</b></div>
-   <div class="row"><span>Net</span><b class="${p.net>=0?'pos':'neg'}">${fmt(p.net)}</b></div></div>`;
+   ${hrow('Gelir',p.income,'pos',`goTx({from:'${dstr(p.from)}',to:'${dstr(p.to)}',type:'income',title:'${label} gelirleri'})`)}
+   ${p.loan_in>0?hrow('Borç girişi (gelire katılmaz)',p.loan_in,'',`goTx({from:'${dstr(p.from)}',to:'${dstr(p.to)}',type:'borc_giris',title:'${label} borç girişleri'})`):''}
+   ${hrow('İş gideri',p.business_expense??p.expense,'neg',`goTx({from:'${dstr(p.from)}',to:'${dstr(p.to)}',type:'expense',scope:'is',title:'${label} iş giderleri'})`)}
+   ${hrow('Net (gelir - iş gideri)',p.net,p.net>=0?'pos':'neg',`goTx({from:'${dstr(p.from)}',to:'${dstr(p.to)}',mode:'net_is',title:'${label} net: gelir ve iş giderleri'})`)}</div>`;
   const cm=s.current_month||{income:0,business_expense:0,personal_expense:0,uncertain_expense:0,net:0,groups:[],from:todayStr()};
   const mName=MONTHS[Number(String(cm.from).slice(5,7))-1]+' '+String(cm.from).slice(0,4);
   const groupRows=(scope)=> (cm.groups||[]).filter(g=>g.scope==scope)
-    .map(g=>`<div class="row"><span style="padding-left:14px">${esc(g.label)} <span class="mut">(${g.count})</span></span><b>${fmt(g.total)}</b></div>`).join('');
+    .map(g=>`<div class="row tap" onclick="goTx({from:'${dstr(cm.from)}',to:'${dstr(cm.to)}',type:'expense',scope:'${scope}',category:'${esc(g.category)}',title:'${mName} ${scopeLabel(scope)} gider · ${esc(g.label)}'})"><span style="padding-left:14px">${esc(g.label)} <span class="mut">(${g.count})</span></span><span><b>${fmt(g.total)}</b><span class="arr">›</span></span></div>`).join('');
   el.innerHTML=`
-  <div class="card"><div class="mut">Bu ay</div><div class="big">${mName}</div>
-  <div class="row"><span>Gelir</span><b class="pos">${fmt(cm.income)}</b></div>
-  ${cm.loan_in>0?`<div class="row"><span>Borç girişi (gelire katılmaz)</span><b>${fmt(cm.loan_in)}</b></div>`:''}
-  <div class="row"><span>İş giderleri</span><b class="neg">${fmt(cm.business_expense)}</b></div>
+  <div class="card"><div class="mut">Bu ay · <span class="hint">toplama tıkla, listesini gör</span></div>
+  <div class="big taphead" onclick="goTx({from:'${dstr(cm.from)}',to:'${dstr(cm.to)}',title:'${mName} gelir ve giderleri'})">${mName} <span class="arr" style="color:#60a5fa">›</span></div>
+  ${hrow('Gelir',cm.income,'pos',`goTx({from:'${dstr(cm.from)}',to:'${dstr(cm.to)}',type:'income',title:'${mName} gelirleri'})`)}
+  ${cm.loan_in>0?hrow('Borç girişi (gelire katılmaz)',cm.loan_in,'',`goTx({from:'${dstr(cm.from)}',to:'${dstr(cm.to)}',type:'borc_giris',title:'${mName} borç girişleri'})`):''}
+  ${hrow('İş giderleri',cm.business_expense,'neg',`goTx({from:'${dstr(cm.from)}',to:'${dstr(cm.to)}',type:'expense',scope:'is',title:'${mName} iş giderleri'})`)}
   ${groupRows('is')}
-  <div class="row"><span>Özel giderler</span><b class="neg">${fmt(cm.personal_expense)}</b></div>
+  ${hrow('Özel giderler',cm.personal_expense,'neg',`goTx({from:'${dstr(cm.from)}',to:'${dstr(cm.to)}',type:'expense',scope:'kisisel',title:'${mName} özel giderleri'})`)}
   ${groupRows('kisisel')}
-  ${cm.uncertain_expense>0?`<div class="row"><span>Belirsiz giderler</span><b class="neg">${fmt(cm.uncertain_expense)}</b></div>${groupRows('belirsiz')}`:''}
-  <div class="row"><span><b>Net</b></span><b class="${cm.net>=0?'pos':'neg'}">${fmt(cm.net)}</b></div></div>
+  ${cm.uncertain_expense>0?hrow('Belirsiz giderler',cm.uncertain_expense,'neg',`goTx({from:'${dstr(cm.from)}',to:'${dstr(cm.to)}',type:'expense',scope:'belirsiz',title:'${mName} belirsiz giderleri'})`)+groupRows('belirsiz'):''}
+  ${hrow('<b>Net</b>',cm.net,cm.net>=0?'pos':'neg',`goTx({from:'${dstr(cm.from)}',to:'${dstr(cm.to)}',title:'${mName} net: gelir ve giderler'})`)}</div>
   <div class="card"><b>Hızlı kayıt</b>
   <input id="q" placeholder="50 benzin  veya  350 Mariam" enterkeyhint="done"
    onkeydown="if(event.key=='Enter')quick()">
@@ -184,10 +202,10 @@ async function show(v){curView=v;const el=$('view');
   <div class="card"><b>Bugün / son hafta / son 30 gün</b> <span class="mut">(gider: sadece iş)</span>
   ${period('Bugün',s.today)}${period('Son 1 hafta',s.week)}${period('Son 30 gün',s.month)}</div>
   <div class="card">
-  <div class="row"><span>Bekleyen tahsilat</span><b>${fmt(s.pending_receivable)}</b></div>
-  <div class="row"><span>Kişilere ödenecek</span><b>${fmt(s.payable_people)}</b></div>
-  <div class="row"><span>Toplam kalan borç</span><b class="neg">${fmt(s.total_debt_remaining)}</b></div></div>
-  <div class="card"><b>Yaklaşan vadeler</b>${dues.map(r=>`<div class="row"><span>${esc(r.name)} <span class="mut">${r.kind=='borc'?'borç':'tekrarlayan'}</span>${r.overdue?' <b class="neg">GECİKMİŞ</b>':''}</span><span class="${r.overdue?'neg':''}">${fmtDate(r.date)} ${fmt(r.amount)}</span></div>`).join('')||'<p class=mut>yok</p>'}</div>`}
+  ${hrow('Bekleyen tahsilat',s.pending_receivable,'',`show('jobs')`)}
+  ${hrow('Kişilere ödenecek',s.payable_people,'',`show('people')`)}
+  ${hrow('Toplam kalan borç',s.total_debt_remaining,'neg',`show('debts')`)}</div>
+  <div class="card"><b>Yaklaşan vadeler</b> <span class="hint">tıkla, aç</span>${dues.map(r=>`<div class="row tap" onclick="show('${r.kind=='borc'?'debts':'rec'}')"><span>${esc(r.name)} <span class="mut">${r.kind=='borc'?'borç':'tekrarlayan'}</span>${r.overdue?' <b class="neg">GECİKMİŞ</b>':''}</span><span class="${r.overdue?'neg':''}">${fmtDate(r.date)} ${fmt(r.amount)}<span class="arr">›</span></span></div>`).join('')||'<p class=mut>yok</p>'}</div>`}
  if(v=='jobs'){let js=await api('/api/jobs');if(js.error){el.innerHTML=`<div class="card">${esc(js.error)}</div>`;return}js=byDateDesc(js);el.innerHTML=`
   <div class="card"><b>Yeni iş</b><input id="jt" placeholder="İş adı"><input id="jc" placeholder="Müşteri">
   <input id="jtot" type="number" step="0.01" placeholder="Toplam $">
@@ -236,6 +254,10 @@ async function show(v){curView=v;const el=$('view');
    <input id="eprate${p.id}" type="number" step="0.01" value="${p.rate}" placeholder="Ücret $">
    <button onclick="savePerson(${p.id})">Kaydet</button></div></div>`).join('')}
  if(v=='tx'){el.innerHTML=`
+  ${txF.title?`<div class="card"><button class="ghost" onclick="goHome()">← Ana sayfaya dön</button>
+  <div style="margin-top:10px"><b>${esc(txF.title)}</b>
+  <div class="mut">${txF.from?fmtDate(txF.from):''}${txF.from&&txF.to&&txF.from!=txF.to?' – '+fmtDate(txF.to):''}${txF.mode=='net_is'?' · net = gelir - iş gideri':''}</div></div>
+  <div class="btns"><button class="ghost" onclick="clearTxFilter()">Filtreyi temizle (bu ay)</button></div></div>`:''}
   <div class="card"><b>Hızlı kayıt</b>
   <input id="q" placeholder="50 benzin  veya  350 Mariam" enterkeyhint="done"
    onkeydown="if(event.key=='Enter')quick()">
@@ -259,20 +281,20 @@ async function show(v){curView=v;const el=$('view');
    <button class="${txF.preset=='30'?'on':''}" onclick="txPreset('30')">Son 30 gün</button>
    <button class="${txF.preset=='all'?'on':''}" onclick="txPreset('all')">Tümü</button></div>
   <div class="grid2">
-   <div><label class="flabel">Başlangıç</label><input id="ffrom" type="date" value="${txF.from}" onchange="txF.from=this.value;txF.preset='';renderTxList()"></div>
-   <div><label class="flabel">Bitiş</label><input id="fto" type="date" value="${txF.to}" onchange="txF.to=this.value;txF.preset='';renderTxList()"></div></div>
+   <div><label class="flabel">Başlangıç</label><input id="ffrom" type="date" value="${txF.from}" onchange="txF.from=this.value;txF.preset='';txF.title='';renderTxList()"></div>
+   <div><label class="flabel">Bitiş</label><input id="fto" type="date" value="${txF.to}" onchange="txF.to=this.value;txF.preset='';txF.title='';renderTxList()"></div></div>
   <div class="grid2">
-   <select id="fscope" onchange="txF.scope=this.value;renderTxList()">
+   <select id="fscope" onchange="txF.scope=this.value;txF.mode='';txF.title='';renderTxList()">
     <option value="" ${!txF.scope?'selected':''}>İş + Özel (hepsi)</option>
     <option value="is" ${txF.scope=='is'?'selected':''}>Sadece iş</option>
     <option value="kisisel" ${txF.scope=='kisisel'?'selected':''}>Sadece özel</option>
     <option value="belirsiz" ${txF.scope=='belirsiz'?'selected':''}>Belirsiz</option></select>
-   <select id="ftype" onchange="txF.type=this.value;renderTxList()">
+   <select id="ftype" onchange="txF.type=this.value;txF.mode='';txF.title='';renderTxList()">
     <option value="" ${!txF.type?'selected':''}>Gelir + gider</option>
     <option value="income" ${txF.type=='income'?'selected':''}>Sadece gelir</option>
     <option value="expense" ${txF.type=='expense'?'selected':''}>Sadece gider</option>
     <option value="borc_giris" ${txF.type=='borc_giris'?'selected':''}>Sadece borç girişleri</option></select></div>
-  <select id="fcat" onchange="txF.category=this.value;renderTxList()">
+  <select id="fcat" onchange="txF.category=this.value;txF.title='';renderTxList()">
    <option value="" ${!txF.category?'selected':''}>Tüm gruplar</option>
    ${CATS.map(([k,l])=>`<option value="${k}" ${txF.category==k?'selected':''}>${l}</option>`).join('')}</select>
   </div>
