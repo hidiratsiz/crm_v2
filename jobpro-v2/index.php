@@ -7,51 +7,112 @@ header('Pragma: no-cache');
 <!doctype html><html lang="tr"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>JobPro Yeni</title><style>
-*{box-sizing:border-box}
-body{font-family:system-ui;margin:0;background:#0f172a;color:#e2e8f0;padding-bottom:84px}
-header{padding:14px 16px;background:#1e293b;font-weight:800;font-size:21px;position:sticky;top:0;z-index:5}
-nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:#1e293b;border-top:1px solid #334155;z-index:10;
- padding:6px 4px calc(6px + env(safe-area-inset-bottom))}
-nav button{flex:1;background:transparent;color:#94a3b8;border-radius:12px;padding:10px 2px;font-size:13px;min-height:56px;line-height:1.25}
-nav button.on{background:#2563eb;color:#fff;font-weight:700}
-button{background:#2563eb;color:#fff;border:0;border-radius:12px;padding:14px;font-size:16px;min-height:52px;cursor:pointer;width:100%}
-button.ghost{background:#334155}button.danger{background:#b91c1c}
-.btns{display:flex;gap:8px;margin-top:10px}.btns button{flex:1;min-height:48px}
-.card{background:#1e293b;margin:12px;padding:16px;border-radius:16px}
-input,select{width:100%;padding:14px;margin:6px 0;border-radius:12px;border:1px solid #475569;background:#0f172a;color:#fff;font-size:17px;min-height:52px}
-.big{font-size:30px;font-weight:800}.row{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid #334155;font-size:16px}
+:root{--bg:#0b1220;--card:#16213a;--card2:#1d2c4d;--line:#2b3d63;--txt:#f1f5f9;--mut:#a8bdd8;
+--green:#34d399;--red:#fb7185;--amber:#fbbf24;--blue:#3b82f6}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{font-family:system-ui,-apple-system,sans-serif;margin:0;background:var(--bg);color:var(--txt);
+padding-bottom:104px;font-size:17px;line-height:1.45}
+header{padding:16px 18px 10px;font-weight:800;font-size:24px;position:sticky;top:0;z-index:6;
+background:rgba(11,18,32,.96);backdrop-filter:blur(8px)}
+header small{display:block;font-size:14px;font-weight:500;color:var(--mut)}
+nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:#101b31;border-top:1px solid var(--line);z-index:20;
+padding:6px 4px calc(6px + env(safe-area-inset-bottom))}
+nav button{flex:1;background:transparent;color:var(--mut);border-radius:14px;padding:7px 2px;
+font-size:13px;font-weight:600;min-height:60px;line-height:1.3}
+nav button .ic{display:block;font-size:22px;line-height:1.15}
+nav button.on{background:var(--blue);color:#fff}
+button{background:var(--blue);color:#fff;border:0;border-radius:14px;padding:15px;font-size:17px;
+font-weight:700;min-height:54px;cursor:pointer;width:100%}
+button:active{opacity:.85}
+button.ghost{background:#24365c}button.danger{background:#7f1d2d;color:#fecdd3}
+.btns{display:flex;gap:8px;margin-top:10px}.btns button{flex:1;min-height:48px;font-size:15px}
+.card{background:var(--card);margin:12px;padding:18px;border-radius:20px;border:1px solid var(--line)}
+.card h2{margin:0 0 6px;font-size:19px}
+input,select{width:100%;padding:15px;margin:6px 0;border-radius:14px;border:1px solid #3d5480;
+background:#0d1730;color:#fff;font-size:18px;min-height:56px}
+.big{font-size:34px;font-weight:800}.row{display:flex;justify-content:space-between;align-items:center;
+gap:12px;padding:11px 0;border-bottom:1px solid var(--line);font-size:17px}
 .row:last-child{border-bottom:0}
-.mut{color:#94a3b8}.pos{color:#4ade80}.neg{color:#f87171}
-.editbox{display:none;border-top:1px dashed #475569;margin-top:12px;padding-top:8px}
+.mut{color:var(--mut);font-size:15px}.pos{color:var(--green)}.neg{color:var(--red)}.warn{color:var(--amber)}
+.editbox{display:none;border-top:1px dashed #3d5480;margin-top:12px;padding-top:10px}
 .chips{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
-.chips button{width:auto;flex:1;min-height:48px;background:#334155;font-size:15px;padding:10px 6px}
-.chips button.on{background:#2563eb;font-weight:700}
+.chips button{width:auto;flex:1;min-height:50px;background:#24365c;font-size:16px;padding:10px 6px}
+.chips button.on{background:var(--blue)}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-details{margin:0}summary{cursor:pointer;list-style:none;padding:14px 2px;font-size:17px;font-weight:700;
- display:flex;justify-content:space-between;gap:10px;min-height:52px;align-items:center}
+details{margin:0}
+summary{cursor:pointer;list-style:none;padding:14px 2px;font-size:18px;font-weight:700;
+display:flex;justify-content:space-between;gap:10px;min-height:54px;align-items:center}
 summary::-webkit-details-marker{display:none}
-summary .arr{color:#94a3b8;font-weight:400}
-details.sub{border-top:1px solid #334155}
-details.sub>summary{font-size:16px;padding-left:10px}
-.txrow{padding:10px 2px 10px 10px;border-top:1px solid #263449}
-.txrow .top{display:flex;justify-content:space-between;gap:10px;font-size:16px}
+summary .arr{color:var(--mut);font-weight:400}
+details.sub{border-top:1px solid var(--line)}
+details.sub>summary{font-size:17px;padding-left:8px;position:sticky;top:64px;background:var(--card);z-index:2}
+details.main>summary{position:sticky;top:64px;background:var(--card);z-index:3}
+.txrow{padding:12px 2px 12px 8px;border-top:1px solid #22345a}
+.txrow .top{display:flex;justify-content:space-between;gap:12px;font-size:17px;align-items:flex-start}
+.txrow .amt{font-size:19px;font-weight:800;white-space:nowrap}
 .txrow .btns button{min-height:44px;padding:8px;font-size:14px}
-.tag{display:inline-block;background:#334155;border-radius:999px;padding:2px 10px;font-size:13px;color:#cbd5e1}
-label.flabel{color:#94a3b8;font-size:14px}
-.row.tap{cursor:pointer;min-height:52px;align-items:center;border-radius:10px;padding-left:8px;padding-right:8px;margin:0 -8px}
-.row.tap:active{background:#334155}
-.row.tap .arr{color:#60a5fa;font-weight:800;margin-left:8px}
+.tag{display:inline-block;background:#24365c;border-radius:999px;padding:2px 10px;font-size:13px;color:#cbd5e1}
+label.flabel{color:var(--mut);font-size:14px}
+.row.tap{cursor:pointer;min-height:56px;border-radius:12px;padding-left:8px;padding-right:8px;margin:0 -8px}
+.row.tap:active{background:#24365c}
+.row.tap .arr{color:#7db3ff;font-weight:800;margin-left:8px}
 .taphead{cursor:pointer}.taphead:active{opacity:.75}
-.hint{color:#60a5fa;font-size:14px;font-weight:600}
+.hint{color:#7db3ff;font-size:14px;font-weight:600}
+.hero{background:linear-gradient(145deg,#173a6e,#12294f);border-color:#2f5aa3}
+.hero .net{font-size:46px;font-weight:900;line-height:1.1;margin:4px 0}
+.stats{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:14px}
+.stat{background:rgba(11,18,32,.55);border:1px solid var(--line);border-radius:16px;padding:12px 8px;
+text-align:center;cursor:pointer;min-height:84px}
+.stat:active{background:#24365c}
+.stat .lb{font-size:13px;color:var(--mut);font-weight:700}
+.stat .vl{font-size:19px;font-weight:800;margin-top:4px;word-break:break-all}
+.actions{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px}
+.actions button{min-height:62px;font-size:18px}
+.actions .debtb{background:#92600a}
+.debtcard{border-color:#92600a;background:#2a2110}
+.fab{position:fixed;right:18px;bottom:calc(96px + env(safe-area-inset-bottom));width:66px;height:66px;
+border-radius:50%;font-size:36px;line-height:1;z-index:25;box-shadow:0 8px 24px rgba(0,0,0,.55);padding:0}
+.sheetwrap{display:none;position:fixed;inset:0;background:rgba(2,6,17,.72);z-index:30}
+.sheet{position:absolute;left:0;right:0;bottom:0;background:#16213a;border-radius:24px 24px 0 0;
+padding:20px 18px calc(20px + env(safe-area-inset-bottom));border-top:1px solid var(--line)}
+.sheet h2{margin:0 0 4px;font-size:22px}
+.ex{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
+.ex button{width:auto;min-height:44px;padding:8px 14px;background:#24365c;font-size:15px;border-radius:999px}
+.spin{width:42px;height:42px;border:5px solid #24365c;border-top-color:var(--blue);border-radius:50%;
+margin:26px auto;animation:sp .8s linear infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
+.empty{text-align:center;padding:30px 18px;color:var(--mut)}
+.empty .ic{font-size:44px;display:block;margin-bottom:8px}
+.itemhead{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}
+.itemhead .amt{font-size:22px;font-weight:800;white-space:nowrap;text-align:right}
+.itemhead .amt small{display:block;font-size:13px;color:var(--mut);font-weight:600}
+.seg{display:flex;gap:8px;margin:12px}
+.seg button{flex:1;background:#24365c;min-height:56px}
+.seg button.on{background:var(--blue)}
+.addbtn{margin:12px;width:calc(100% - 24px)}
 </style></head><body>
-<header>JobPro Yeni</header>
-<div id="login" class="card"><input id="pw" type="password" placeholder="Şifre">
+<header>JobPro<small>Para durumun ve borçların</small></header>
+<div id="login" class="card"><h2>Giriş yap</h2><input id="pw" type="password" placeholder="Şifre">
 <button onclick="login()">Giriş</button></div>
 <div id="app" style="display:none">
-<nav id="mainnav"><button data-v="home" onclick="show('home')">Ana</button><button data-v="jobs" onclick="show('jobs')">İşler</button>
-<button data-v="people" onclick="show('people')">Kişiler</button><button data-v="tx" onclick="show('tx')">Gelir<br>Gider</button>
-<button data-v="rec" onclick="show('rec')">Tekrar<br>layan</button>
-<button data-v="debts" onclick="show('debts')">Borçlarım</button></nav>
+<nav id="mainnav">
+<button data-v="home" onclick="show('home')"><span class="ic">🏠</span>Ana</button>
+<button data-v="tx" onclick="show('tx')"><span class="ic">🧾</span>Kayıtlar</button>
+<button data-v="debts" onclick="show('debts')"><span class="ic">⚠️</span>Borçlar</button>
+<button data-v="jobs" onclick="show('jobs')"><span class="ic">🧰</span>İşler</button>
+<button data-v="more" onclick="show('people')"><span class="ic">☰</span>Diğer</button></nav>
+<button class="fab" onclick="openQuick()" aria-label="Kayıt ekle">+</button>
+<div class="sheetwrap" id="sheetwrap" onclick="if(event.target==this)closeQuick()">
+<div class="sheet"><h2>Kayıt ekle</h2>
+<div class="mut">Tutar ve ne olduğunu yaz. Örneğin:</div>
+<div class="ex"><button onclick="setQuick('50 benzin')">50 benzin</button>
+<button onclick="setQuick('350 Mariam')">350 Mariam</button>
+<button onclick="setQuick('20 özel kahve')">20 özel kahve</button></div>
+<input id="qs" placeholder="50 benzin" enterkeyhint="done" onkeydown="if(event.key=='Enter')quickSheet()">
+<button onclick="quickSheet()">Kaydet</button>
+<div class="btns"><button class="ghost" onclick="closeQuick();show('tx');setTimeout(()=>tog('txform'),50)">Ayrıntılı kayıt</button>
+<button class="ghost" onclick="closeQuick()">Vazgeç</button></div>
+</div></div>
 <div id="view"></div></div>
 <script>
 const $=id=>document.getElementById(id), fmt=n=>'$'+Number(n||0).toLocaleString('en-CA',{minimumFractionDigits:2});
@@ -72,13 +133,21 @@ const catLabel=c=>(CATS.find(x=>x[0]==c)||[c,c||'Diğer'])[1];
 const catOptions=(sel,auto)=> (auto?`<option value="otomatik" ${!sel||sel=='otomatik'?'selected':''}>Grup: otomatik (açıklamadan)</option>`:'')
  +CATS.map(([k,l])=>`<option value="${k}" ${sel==k?'selected':''}>${l}</option>`).join('');
 const MONTHS=['Ocak','Şubat','Mart','Nisan','Mayıs','Haziran','Temmuz','Ağustos','Eylül','Ekim','Kasım','Aralık'];
-const scopeLabel=s=>s=='is'?'İş':s=='kisisel'?'Özel':'Belirsiz';
+const scopeLabel=s=>s=='is'?'İş':s=='kisisel'?'Özel':'Ayrılmamış';
 async function api(p,m='GET',b){const [path,qs]=p.replace('/api','').split('?');
  let r;try{r=await fetch('api.php?r='+path+(qs?'&'+qs:''),{method:m,cache:'no-store',headers:{'Content-Type':'application/json'},body:b?JSON.stringify(b):undefined})}
  catch(e){return{error:'Sunucuya ulaşılamadı: '+e.message}}
  const t=await r.text();let j;try{j=JSON.parse(t)}catch(e){return{error:'Sunucu hatası ('+r.status+'): '+t.slice(0,200)}}
  if(r.status==401&&p!='/api/login'){$('login').style.display='block';$('app').style.display='none'} return j}
 async function act(r,v){if(r&&r.error){alert(r.error);return}show(v)}
+const loading=()=>'<div class="card"><div class="spin"></div><p class="mut" style="text-align:center">Yükleniyor...</p></div>';
+const empty=(ic,txt)=>`<div class="card empty"><span class="ic">${ic}</span>${txt}</div>`;
+function openQuick(){$('sheetwrap').style.display='block';setTimeout(()=>$('qs').focus(),60)}
+function closeQuick(){$('sheetwrap').style.display='none'}
+function setQuick(v){$('qs').value=v;$('qs').focus()}
+async function quickSheet(){const v=$('qs').value.trim();if(!v)return;
+ const r=await api('/api/quick','POST',{text:v});if(r&&r.error){alert(r.error);return}
+ $('qs').value='';closeQuick();show(curView)}
 function tog(id){const e=$(id);e.style.display=e.style.display=='block'?'none':'block'}
 async function del(url,label,v){if(!confirm(label+' silinsin mi? Bu işlem geri alınamaz.'))return;act(await api(url,'DELETE'),v)}
 const btns=(box,delCall)=>`<div class="btns"><button class="ghost" onclick="tog('${box}')">Düzenle</button>
@@ -104,6 +173,7 @@ async function renderTxList(){const box=$('txlist');if(!box)return;
  // tür/kapsam sunucuya gönderilmez, liste aşağıda aynı tanımla süzülür.
  if(txF.mode!='net_is'){if(txF.scope)q.set('scope',txF.scope);if(txF.type)q.set('type',txF.type)}
  if(txF.category)q.set('category',txF.category);if(txF.q)q.set('q',txF.q);
+ box.innerHTML=loading();
  let ts=await api('/api/transactions'+(q.toString()?'?'+q.toString():''));
  if(ts.error){box.innerHTML=`<div class="card">${esc(ts.error)}</div>`;return}
  if(txF.mode=='net_is')ts=ts.filter(t=>t.type=='income'||(t.type=='expense'&&t.scope=='is'));
@@ -117,10 +187,10 @@ async function renderTxList(){const box=$('txlist');if(!box)return;
   ['Borç girişleri (gelir değil)',ts.filter(t=>t.type=='borc_giris')],
   ['İş giderleri',ts.filter(t=>t.type=='expense'&&t.scope=='is')],
   ['Özel giderler',ts.filter(t=>t.type=='expense'&&t.scope=='kisisel')],
-  ['Belirsiz giderler',ts.filter(t=>t.type=='expense'&&t.scope!='is'&&t.scope!='kisisel')]];
+  ['Ayrılmamış giderler',ts.filter(t=>t.type=='expense'&&t.scope!='is'&&t.scope!='kisisel')]];
  const txCard=t=>`<div class="txrow">
    <div class="top"><span>${esc(t.description)||'(açıklama yok)'}</span>
-   <b class="${t.type=='income'?'pos':t.type=='borc_giris'?'':'neg'}">${t.type=='expense'?'-':'+'}${fmt(t.amount)}</b></div>
+   <b class="amt ${t.type=='income'?'pos':t.type=='borc_giris'?'warn':'neg'}">${t.type=='expense'?'-':'+'}${fmt(t.amount)}</b></div>
    <div class="mut">${fmtDate(t.date)} · ${t.type=='borc_giris'?'Borç girişi (gelir değil) · ':''}${scopeLabel(t.scope)}${t.person_name?' · '+esc(t.person_name):''}${t.job_title?' · '+esc(t.job_title):(t.job_id?' · iş#'+t.job_id:'')}${t.receivable==1?' · alınacak':''}</div>
    ${btns('et'+t.id,`del('/api/transactions/${t.id}','Bu kayıt','tx')`)}
    <div class="editbox" id="et${t.id}"><b>Kaydı düzenle</b>
@@ -131,7 +201,7 @@ async function renderTxList(){const box=$('txlist');if(!box)return;
    <option value="borc_giris" ${t.type=='borc_giris'?'selected':''}>Borç girişi</option></select>
    <select id="ets${t.id}"><option value="is" ${t.scope=='is'?'selected':''}>İş</option>
    <option value="kisisel" ${t.scope=='kisisel'?'selected':''}>Özel</option>
-   <option value="belirsiz" ${t.scope=='belirsiz'?'selected':''}>Belirsiz</option></select></div>
+   <option value="belirsiz" ${t.scope=='belirsiz'?'selected':''}>Ayrılmamış</option></select></div>
    <select id="etc${t.id}">${catOptions(t.category,false)}</select>
    <input id="etdesc${t.id}" value="${esc(t.description)}" placeholder="Açıklama">
    <input id="eta${t.id}" type="number" step="0.01" inputmode="decimal" value="${t.amount}" placeholder="Tutar $">
@@ -146,7 +216,7 @@ async function renderTxList(){const box=$('txlist');if(!box)return;
   ${loanIn>0?trow('Borç girişi (gelire katılmaz)',loanIn,'',`goTx({from:'${keep.from}',to:'${keep.to}',type:'borc_giris',title:'Borç girişleri'})`):''}
   ${trow('İş gideri',be,'neg',`goTx({from:'${keep.from}',to:'${keep.to}',type:'expense',scope:'is',title:'İş giderleri'})`)}
   ${trow('Özel gider',pe,'neg',`goTx({from:'${keep.from}',to:'${keep.to}',type:'expense',scope:'kisisel',title:'Özel giderler'})`)}
-  ${ue>0?trow('Belirsiz gider',ue,'neg',`goTx({from:'${keep.from}',to:'${keep.to}',type:'expense',scope:'belirsiz',title:'Belirsiz giderler'})`):''}
+  ${ue>0?trow('Belirsiz gider',ue,'neg',`goTx({from:'${keep.from}',to:'${keep.to}',type:'expense',scope:'belirsiz',title:'Ayrılmamış giderler'})`):''}
   ${trow('<b>Net</b>',net,net>=0?'pos':'neg',`goTx({from:'${keep.from}',to:'${keep.to}',title:'Gelir ve giderler (net)'})`)}</div>`
  +sections.filter(([,rows])=>rows.length).map(([title,rows])=>{
    const total=rows.reduce((a,t)=>a+Number(t.amount),0);
@@ -154,7 +224,7 @@ async function renderTxList(){const box=$('txlist');if(!box)return;
    const subs=Object.entries(byCat)
      .map(([cat,rs])=>({cat,rs,total:rs.reduce((a,t)=>a+Number(t.amount),0)}))
      .sort((a,b)=>b.total-a.total);
-   return `<div class="card"><details open>
+   return `<div class="card"><details class="main" open>
     <summary><span>${title} <span class="mut">(${rows.length})</span></span>
     <span>${fmt(total)} <span class="arr">▾</span></span></summary>
     ${subs.map(g=>`<details class="sub" open>
@@ -162,14 +232,15 @@ async function renderTxList(){const box=$('txlist');if(!box)return;
       <span>${fmt(g.total)} <span class="arr">▾</span></span></summary>
       ${byDateDesc(g.rs).map(txCard).join('')}</details>`).join('')}
     </details></div>`}).join('')
- +(ts.length?'':'<div class="card mut">Bu filtreyle kayıt yok.</div>')}
+ +(ts.length?'':empty('🧾','Bu seçimde kayıt yok.'))}
 async function login(){try{const r=await api('/api/login','POST',{password:$('pw').value});
  if(r.ok){$('login').style.display='none';$('app').style.display='block';show('home')}
  else alert(r.error||'Şifre yanlış')}catch(e){alert('Giriş hatası: '+e.message)}}
 let curView='home';
 async function show(v){curView=v;const el=$('view');
- document.querySelectorAll('#mainnav button').forEach(b=>b.classList.toggle('on',b.dataset.v==v));
- window.scrollTo(0,0);
+ const navV=(v=='people'||v=='rec')?'more':v;
+ document.querySelectorAll('#mainnav button').forEach(b=>b.classList.toggle('on',b.dataset.v==navV));
+ window.scrollTo(0,0);el.innerHTML=loading();
  if(v=='home'){const s=await api('/api/summary');if(s.error){el.innerHTML=`<div class="card"><b>Hata</b><p>${esc(s.error)}</p></div>`;return}
   const dues=s.upcoming_dues||(s.upcoming_recurring||[]).map(r=>({kind:'tekrarlayan',name:r.name,date:r.next_due,amount:r.amount,overdue:false}));
   const hrow=(label,val,cls,call)=>`<div class="row tap" onclick="${call}"><span>${label}</span><span><b class="${cls}">${fmt(val)}</b><span class="arr">›</span></span></div>`;
@@ -183,36 +254,37 @@ async function show(v){curView=v;const el=$('view');
   const mName=MONTHS[Number(String(cm.from).slice(5,7))-1]+' '+String(cm.from).slice(0,4);
   const groupRows=(scope)=> (cm.groups||[]).filter(g=>g.scope==scope)
     .map(g=>`<div class="row tap" onclick="goTx({from:'${dstr(cm.from)}',to:'${dstr(cm.to)}',type:'expense',scope:'${scope}',category:'${esc(g.category)}',title:'${mName} ${scopeLabel(scope)} gider · ${esc(g.label)}'})"><span style="padding-left:14px">${esc(g.label)} <span class="mut">(${g.count})</span></span><span><b>${fmt(g.total)}</b><span class="arr">›</span></span></div>`).join('');
+  const stat=(lb,val,cls,call)=>`<div class="stat" onclick="${call}"><div class="lb">${lb}</div><div class="vl ${cls}">${fmt(val)}</div></div>`;
   el.innerHTML=`
-  <div class="card"><div class="mut">Bu ay · <span class="hint">toplama tıkla, listesini gör</span></div>
-  <div class="big taphead" onclick="goTx({from:'${dstr(cm.from)}',to:'${dstr(cm.to)}',title:'${mName} gelir ve giderleri'})">${mName} <span class="arr" style="color:#60a5fa">›</span></div>
-  ${hrow('Gelir',cm.income,'pos',`goTx({from:'${dstr(cm.from)}',to:'${dstr(cm.to)}',type:'income',title:'${mName} gelirleri'})`)}
-  ${cm.loan_in>0?hrow('Borç girişi (gelire katılmaz)',cm.loan_in,'',`goTx({from:'${dstr(cm.from)}',to:'${dstr(cm.to)}',type:'borc_giris',title:'${mName} borç girişleri'})`):''}
-  ${hrow('İş giderleri',cm.business_expense,'neg',`goTx({from:'${dstr(cm.from)}',to:'${dstr(cm.to)}',type:'expense',scope:'is',title:'${mName} iş giderleri'})`)}
-  ${groupRows('is')}
-  ${hrow('Özel giderler',cm.personal_expense,'neg',`goTx({from:'${dstr(cm.from)}',to:'${dstr(cm.to)}',type:'expense',scope:'kisisel',title:'${mName} özel giderleri'})`)}
-  ${groupRows('kisisel')}
-  ${cm.uncertain_expense>0?hrow('Belirsiz giderler',cm.uncertain_expense,'neg',`goTx({from:'${dstr(cm.from)}',to:'${dstr(cm.to)}',type:'expense',scope:'belirsiz',title:'${mName} belirsiz giderleri'})`)+groupRows('belirsiz'):''}
-  ${hrow('<b>Net</b>',cm.net,cm.net>=0?'pos':'neg',`goTx({from:'${dstr(cm.from)}',to:'${dstr(cm.to)}',title:'${mName} net: gelir ve giderler'})`)}</div>
-  <div class="card"><b>Hızlı kayıt</b>
-  <input id="q" placeholder="50 benzin  veya  350 Mariam" enterkeyhint="done"
-   onkeydown="if(event.key=='Enter')quick()">
-  <div class="mut" style="margin:4px 0 8px">Tutar + açıklama yaz, grup otomatik bulunur. Özel harcama için başına "özel" ekle: 20 özel kahve</div>
-  <button onclick="quick()">Kaydet</button></div>
-  <div class="card"><b>Bugün / son hafta / son 30 gün</b> <span class="mut">(gider: sadece iş)</span>
-  ${period('Bugün',s.today)}${period('Son 1 hafta',s.week)}${period('Son 30 gün',s.month)}</div>
-  <div class="card">
-  ${hrow('Bekleyen tahsilat',s.pending_receivable,'',`show('jobs')`)}
-  ${hrow('Kişilere ödenecek',s.payable_people,'',`show('people')`)}
-  ${hrow('Toplam kalan borç',s.total_debt_remaining,'neg',`show('debts')`)}</div>
-  <div class="card"><b>Yaklaşan vadeler</b> <span class="hint">tıkla, aç</span>${dues.map(r=>`<div class="row tap" onclick="show('${r.kind=='borc'?'debts':'rec'}')"><span>${esc(r.name)} <span class="mut">${r.kind=='borc'?'borç':'tekrarlayan'}</span>${r.overdue?' <b class="neg">GECİKMİŞ</b>':''}</span><span class="${r.overdue?'neg':''}">${fmtDate(r.date)} ${fmt(r.amount)}<span class="arr">›</span></span></div>`).join('')||'<p class=mut>yok</p>'}</div>`}
+  <div class="card hero"><div class="mut">Bu ay (${mName}) · net durum</div>
+  <div class="net ${cm.net>=0?'pos':'neg'} taphead" onclick="goTx({from:'${dstr(cm.from)}',to:'${dstr(cm.to)}',title:'${mName} gelir ve giderleri'})">${fmt(cm.net)}</div>
+  <div class="mut">Toplamın üzerine dokun, ayrıntısını gör.</div>
+  <div class="stats">
+  ${stat('GELİR',cm.income,'pos',`goTx({from:'${dstr(cm.from)}',to:'${dstr(cm.to)}',type:'income',title:'${mName} gelirleri'})`)}
+  ${stat('İŞ GİDERİ',cm.business_expense,'neg',`goTx({from:'${dstr(cm.from)}',to:'${dstr(cm.to)}',type:'expense',scope:'is',title:'${mName} iş giderleri'})`)}
+  ${stat('ÖZEL GİDER',cm.personal_expense,'neg',`goTx({from:'${dstr(cm.from)}',to:'${dstr(cm.to)}',type:'expense',scope:'kisisel',title:'${mName} özel giderleri'})`)}
+  </div>
+  ${cm.loan_in>0?hrow('Borç girişi (kazanç değil)',cm.loan_in,'warn',`goTx({from:'${dstr(cm.from)}',to:'${dstr(cm.to)}',type:'borc_giris',title:'${mName} borç girişleri'})`):''}
+  ${cm.uncertain_expense>0?hrow('Ayrılmamış giderler',cm.uncertain_expense,'neg',`goTx({from:'${dstr(cm.from)}',to:'${dstr(cm.to)}',type:'expense',scope:'belirsiz',title:'${mName} ayrılmamış giderleri'})`)+groupRows('belirsiz'):''}
+  <details><summary><span>Gider ayrıntısı</span><span class="arr">▾</span></summary>
+  ${groupRows('is')}${groupRows('kisisel')}</details></div>
+  <div class="actions"><button onclick="openQuick()">＋ Kayıt ekle</button>
+  <button class="debtb" onclick="show('debts')">⚠️ Borçlara bak</button></div>
+  <div class="card debtcard">
+  ${hrow('<b>Toplam kalan borç</b>',s.total_debt_remaining,'warn',`show('debts')`)}
+  ${hrow('Alınacak para',s.pending_receivable,'pos',`show('jobs')`)}
+  ${hrow('Ödenecek para',s.payable_people,'neg',`show('people')`)}</div>
+  <div class="card"><h2>Yaklaşan ödemeler</h2>${dues.map(r=>`<div class="row tap" onclick="show('${r.kind=='borc'?'debts':'rec'}')"><span>${esc(r.name)} <span class="mut">${r.kind=='borc'?'borç':'düzenli ödeme'}</span>${r.overdue?' <b class="neg">GECİKMİŞ</b>':''}</span><span class="${r.overdue?'neg':'warn'}"><b>${fmt(r.amount)}</b><br><span class="mut">${fmtDate(r.date)}</span><span class="arr">›</span></span></div>`).join('')||'<p class="mut">Yaklaşan ödeme yok. 🎉</p>'}</div>
+  <div class="card"><h2>Bugün / son hafta / son 30 gün</h2><div class="mut">Giderde sadece iş giderleri sayılır.</div>
+  ${period('Bugün',s.today)}${period('Son 1 hafta',s.week)}${period('Son 30 gün',s.month)}</div>`}
  if(v=='jobs'){let js=await api('/api/jobs');if(js.error){el.innerHTML=`<div class="card">${esc(js.error)}</div>`;return}js=byDateDesc(js);el.innerHTML=`
-  <div class="card"><b>Yeni iş</b><input id="jt" placeholder="İş adı"><input id="jc" placeholder="Müşteri">
+  <button class="addbtn" onclick="tog('jobform')">＋ Yeni iş</button>
+  <div class="card" id="jobform" style="display:none"><b>Yeni iş</b><input id="jt" placeholder="İş adı"><input id="jc" placeholder="Müşteri">
   <input id="jtot" type="number" step="0.01" placeholder="Toplam $">
   <label class="mut">Tarih</label><input id="jd" type="date" value="${todayStr()}">
   <button onclick="addJob()">Ekle</button></div>
-  <div class="card"><b>İşler (${js.length})</b> <span class="mut">en yeni üstte</span></div>`+
-  js.map(j=>`<div class="card"><b>${esc(j.title)}</b> <span class=mut>${esc(j.customer)} · ${j.status=='kapali'?'kapalı':'açık'}</span>
+  <div class="card"><h2>İşler (${js.length})</h2><div class="mut">En yeni üstte</div></div>`+(js.length?'':empty('🧰','Henüz iş yok.'))+
+  js.map(j=>`<div class="card"><div class="itemhead"><div><b>${esc(j.title)}</b><div class="mut">${esc(j.customer)} · ${j.status=='kapali'?'kapalı':'açık'} · ${fmtDate(j.date)}</div></div><div class="amt ${j.remaining>0?'warn':'pos'}">${fmt(j.remaining)}<small>kalan</small></div></div>
    <div class="row"><span>Tarih</span><b>${fmtDate(j.date)}</b></div>
    <div class="row"><span>Toplam / alınan / kalan</span><b>${fmt(j.total)} / ${fmt(j.received)} / ${fmt(j.remaining)}</b></div>
    ${j.overpaid>0?`<div class="row"><span>Fazla ödeme</span><b>${fmt(j.overpaid)}</b></div>`:''}
@@ -231,12 +303,15 @@ async function show(v){curView=v;const el=$('view');
    <option value="kapali" ${j.status=='kapali'?'selected':''}>Kapalı</option></select>
    <button onclick="saveJob(${j.id})">Kaydet</button></div></div>`).join('')}
  if(v=='people'){let ps=await api('/api/people');if(ps.error){el.innerHTML=`<div class="card">${esc(ps.error)}</div>`;return}ps=byDateDesc(ps);el.innerHTML=`
-  <div class="card"><b>Yeni kişi</b><input id="pn" placeholder="Ad">
+  <div class="seg"><button class="on" onclick="show('people')">Kişiler</button>
+  <button onclick="show('rec')">Düzenli ödemeler</button></div>
+  <button class="addbtn" onclick="tog('pform')">＋ Yeni kişi</button>
+  <div class="card" id="pform" style="display:none"><b>Yeni kişi</b><input id="pn" placeholder="Ad">
   <select id="pr"><option value="customer">Müşteri</option><option value="worker">Çalışan</option><option value="partner">Ortak</option></select>
   <select id="prt"><option value="daily">Günlük yevmiye</option><option value="hourly">Saatlik</option></select>
   <input id="prate" type="number" step="0.01" placeholder="Ücret $"><button onclick="addPerson()">Ekle</button></div>
-  <div class="card"><b>Kişiler (${ps.length})</b> <span class="mut">son işleme göre, en yeni üstte</span></div>`+
-  ps.map(p=>`<div class="card"><b>${esc(p.name)}</b> <span class=mut>${roleLabel(p.role)}${rateLabel(p)}</span>
+  <div class="card"><h2>Kişiler (${ps.length})</h2><div class="mut">Son işleme göre, en yeni üstte</div></div>`+(ps.length?'':empty('👥','Henüz kişi yok.'))+
+  ps.map(p=>`<div class="card"><div class="itemhead"><div><b>${esc(p.name)}</b><div class="mut">${roleLabel(p.role)}${rateLabel(p)}</div></div><div class="amt">${fmt(p.role=='customer'||p.role=='musteri'?p.remaining:p.balance)}<small>kalan</small></div></div>
    <div class="row"><span>Son işlem tarihi</span><b>${fmtDate(p.date)}</b></div>
    ${p.role=='customer'||p.role=='musteri'
      ?`<div class="row"><span>Toplam iş / alınan / kalan</span><b>${fmt(p.job_total)} / ${fmt(p.received)} / ${fmt(p.remaining)}</b></div>
@@ -258,28 +333,26 @@ async function show(v){curView=v;const el=$('view');
   <div style="margin-top:10px"><b>${esc(txF.title)}</b>
   <div class="mut">${txF.from?fmtDate(txF.from):''}${txF.from&&txF.to&&txF.from!=txF.to?' – '+fmtDate(txF.to):''}${txF.mode=='net_is'?' · net = gelir - iş gideri':''}</div></div>
   <div class="btns"><button class="ghost" onclick="clearTxFilter()">Filtreyi temizle (bu ay)</button></div></div>`:''}
-  <div class="card"><b>Hızlı kayıt</b>
-  <input id="q" placeholder="50 benzin  veya  350 Mariam" enterkeyhint="done"
-   onkeydown="if(event.key=='Enter')quick()">
-  <button onclick="quick()">Kaydet</button>
-  <div class="btns"><button class="ghost" onclick="tog('txform')">Ayrıntılı yeni kayıt</button></div></div>
+  <button class="addbtn" onclick="openQuick()">＋ Kayıt ekle</button>
+  <div style="margin:0 12px"><button class="ghost" onclick="tog('txform')">Ayrıntılı kayıt</button></div>
   <div class="card" id="txform" style="display:none"><b>Yeni kayıt</b><label class="flabel">Tarih</label><input id="tdate" type="date" value="${todayStr()}">
   <div class="grid2">
   <select id="tt"><option value="expense">Gider</option><option value="income">Gelir</option><option value="borc_giris">Borç girişi</option></select>
-  <select id="tscope"><option value="is">İş</option><option value="kisisel">Özel</option><option value="belirsiz">Belirsiz</option></select></div>
+  <select id="tscope"><option value="is">İş</option><option value="kisisel">Özel</option><option value="belirsiz">Ayrılmamış</option></select></div>
   <input id="td" placeholder="Açıklama (benzin, yemek, Home Depot...)">
   <select id="tcat">${catOptions('otomatik',true)}</select>
   <input id="ta" type="number" step="0.01" inputmode="decimal" placeholder="Tutar $">
   <input id="tjob" type="number" placeholder="İş no (boş olabilir)">
   <label><input id="trec" type="checkbox" style="width:auto;min-height:0"> Müşteriden alınacak</label>
   <button onclick="addTx()">Kaydet</button></div>
-  <div class="card"><b>Filtre</b>
+  <div class="card"><h2>Kayıtlar</h2>
   <input id="fq" type="search" placeholder="Ara: benzin, Mariam, kart..." value="${esc(txF.q)}"
    oninput="txF.q=this.value;clearTimeout(window._fqt);window._fqt=setTimeout(renderTxList,350)">
   <div class="chips">
    <button class="${txF.preset=='month'?'on':''}" onclick="txPreset('month')">Bu ay</button>
    <button class="${txF.preset=='30'?'on':''}" onclick="txPreset('30')">Son 30 gün</button>
    <button class="${txF.preset=='all'?'on':''}" onclick="txPreset('all')">Tümü</button></div>
+  <details><summary><span>Daha fazla seçim</span><span class="arr">▾</span></summary>
   <div class="grid2">
    <div><label class="flabel">Başlangıç</label><input id="ffrom" type="date" value="${txF.from}" onchange="txF.from=this.value;txF.preset='';txF.title='';renderTxList()"></div>
    <div><label class="flabel">Bitiş</label><input id="fto" type="date" value="${txF.to}" onchange="txF.to=this.value;txF.preset='';txF.title='';renderTxList()"></div></div>
@@ -288,7 +361,7 @@ async function show(v){curView=v;const el=$('view');
     <option value="" ${!txF.scope?'selected':''}>İş + Özel (hepsi)</option>
     <option value="is" ${txF.scope=='is'?'selected':''}>Sadece iş</option>
     <option value="kisisel" ${txF.scope=='kisisel'?'selected':''}>Sadece özel</option>
-    <option value="belirsiz" ${txF.scope=='belirsiz'?'selected':''}>Belirsiz</option></select>
+    <option value="belirsiz" ${txF.scope=='belirsiz'?'selected':''}>Ayrılmamış</option></select>
    <select id="ftype" onchange="txF.type=this.value;txF.mode='';txF.title='';renderTxList()">
     <option value="" ${!txF.type?'selected':''}>Gelir + gider</option>
     <option value="income" ${txF.type=='income'?'selected':''}>Sadece gelir</option>
@@ -297,23 +370,26 @@ async function show(v){curView=v;const el=$('view');
   <select id="fcat" onchange="txF.category=this.value;txF.title='';renderTxList()">
    <option value="" ${!txF.category?'selected':''}>Tüm gruplar</option>
    ${CATS.map(([k,l])=>`<option value="${k}" ${txF.category==k?'selected':''}>${l}</option>`).join('')}</select>
-  </div>
-  <div id="txlist"><div class="card mut">Yükleniyor...</div></div>`;
+  </details></div>
+  <div id="txlist"></div>`;
   renderTxList()}
  if(v=='rec'){let rs=await api('/api/recurring');if(rs.error){el.innerHTML=`<div class="card">${esc(rs.error)}</div>`;return}rs=byDateDesc(rs,'next_due');el.innerHTML=`
-  <div class="card"><b>Yeni tekrarlayan</b><input id="rn" placeholder="Ad (Windmill)">
+  <div class="seg"><button onclick="show('people')">Kişiler</button>
+  <button class="on" onclick="show('rec')">Düzenli ödemeler</button></div>
+  <button class="addbtn" onclick="tog('rform')">＋ Yeni düzenli ödeme</button>
+  <div class="card" id="rform" style="display:none"><b>Yeni düzenli ödeme</b><input id="rn" placeholder="Ad (Windmill)">
   <input id="ra" type="number" step="0.01" placeholder="Tutar $">
   <label class="mut">Sonraki vade</label><input id="rd" type="date">
   <input id="ri" type="number" value="30" placeholder="Kaç günde bir">
   <select id="rscope"><option value="kisisel">Kişisel</option><option value="is">İş</option></select>
   <button onclick="addRec()">Ekle</button></div>
-  <div class="card"><b>Tekrarlayanlar (${rs.length})</b> <span class="mut">vade tarihine göre, en yeni üstte</span></div>`+
-  rs.map(r=>`<div class="card"><b>${esc(r.name)}</b> <span class="mut">${r.active==1?'aktif':'pasif'} · ${r.interval_days} günde bir</span>
+  <div class="card"><h2>Düzenli ödemeler (${rs.length})</h2><div class="mut">Ödeme tarihine göre</div></div>`+(rs.length?'':empty('🔁','Düzenli ödeme yok.'))+
+  rs.map(r=>`<div class="card"><div class="itemhead"><div><b>${esc(r.name)}</b><div class="mut">${r.active==1?'aktif':'pasif'} · ${r.interval_days} günde bir</div></div><div class="amt warn">${fmt(r.amount)}<small>${fmtDate(r.next_due)}</small></div></div>
    <div class="row"><span>Sonraki vade</span><b>${fmtDate(r.next_due)}</b></div>
    <div class="row"><span>Tutar</span><b>${fmt(r.amount)}</b></div>
    <button onclick="payRec(${r.id})">Ödendi işaretle</button>
    ${btns('er'+r.id,`del('/api/recurring/${r.id}','${esc(r.name)}','rec')`)}
-   <div class="editbox" id="er${r.id}"><b>Tekrarlayanı düzenle</b>
+   <div class="editbox" id="er${r.id}"><b>Düzenli ödemeyi düzenle</b>
    <input id="ern${r.id}" value="${esc(r.name)}" placeholder="Ad">
    <input id="era${r.id}" type="number" step="0.01" value="${r.amount}" placeholder="Tutar $">
    <label class="mut">Sonraki vade</label><input id="erd${r.id}" type="date" value="${r.next_due||''}">
@@ -326,16 +402,17 @@ async function show(v){curView=v;const el=$('view');
  if(v=='debts'){let ds=await api('/api/debts');if(ds.error){el.innerHTML=`<div class="card">${esc(ds.error)}</div>`;return}ds=byDateDesc(ds);
   const tot=ds.reduce((a,d)=>a+Math.max(d.remaining,0),0);
   el.innerHTML=`
-  <div class="card"><div class="mut">Toplam kalan borç</div><div class="big neg">${fmt(tot)}</div></div>
-  <div class="card"><b>Yeni borç</b><input id="dc" placeholder="Kime (Fazlı, Canadian Tire)">
+  <div class="card debtcard"><div class="mut">Toplam kalan borç</div><div class="big warn">${fmt(tot)}</div></div>
+  <button class="addbtn" onclick="tog('dform')">＋ Yeni borç</button>
+  <div class="card" id="dform" style="display:none"><b>Yeni borç</b><input id="dc" placeholder="Kime (Fazlı, Canadian Tire)">
   <input id="dt" type="number" step="0.01" placeholder="Toplam borç $">
   <input id="dd" placeholder="Açıklama (opsiyonel)">
   <label class="mut">Borç tarihi</label><input id="ddate" type="date" value="${todayStr()}">
   <label class="mut">Vade (opsiyonel)</label><input id="ddue" type="date">
   <select id="dscope"><option value="kisisel">Kişisel</option><option value="is">İş</option></select>
   <button onclick="addDebt()">Borç ekle</button></div>
-  <div class="card"><b>Borçlar (${ds.length})</b> <span class="mut">en yeni üstte</span></div>`+
-  ds.map(d=>`<div class="card"><b>${esc(d.creditor)}</b> <span class=mut>${d.status=='kapandi'?'kapandı':'açık'}${d.overdue?' · GECİKMİŞ':''}</span>
+  <div class="card"><h2>Borçlar (${ds.length})</h2><div class="mut">En yeni üstte</div></div>`+(ds.length?'':empty('🎉','Borç yok.'))+
+  ds.map(d=>`<div class="card"><div class="itemhead"><div><b>${esc(d.creditor)}</b><div class="mut">${d.status=='kapandi'?'kapandı':'açık'}${d.overdue?' · <b class="neg">GECİKMİŞ</b>':''}</div></div><div class="amt ${d.remaining>0?'warn':'pos'}">${fmt(d.remaining)}<small>kalan</small></div></div>
    <div class="row"><span>Borç tarihi</span><b>${fmtDate(d.date)}</b></div>
    <div class="row"><span>Vade</span><b class="${d.overdue?'neg':''}">${fmtDate(d.due_date)}</b></div>
    ${d.description?`<div class="mut">${esc(d.description)}</div>`:''}

@@ -187,3 +187,12 @@ farklı. İki çözümden biri:
 <!-- deploy tetikleme: 16 Ara 2026 APP_PASSWORD guncellendi -->
 
 <!-- deploy tetikleme: APP_PASSWORD production environment guncellemesi sonrasi, 16 Ara 2026 -->
+
+## Arayüz sadeleştirme (17 Ara 2026)
+Telefon öncelikli köklü görsel iyileştirme: 5 sekme (Ana, Kayıtlar,
+Borçlar, İşler, Diğer; kişiler ve düzenli ödemeler Diğer altında),
+ana sayfada bu ay net büyük + gelir/iş gideri/özel gider kartları,
+her ekranda + butonuyla hızlı kayıt, formlar katlanmış, sade Türkçe,
+gelir yeşil / gider kırmızı / borç sarı, yüklenme ve boş durumlar,
+yapışkan grup başlıkları. İşlevler aynı: filtre, düzenle/sil,
+gruplama, tıklanabilir toplamlar.
