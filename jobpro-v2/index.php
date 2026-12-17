@@ -26,6 +26,9 @@ input,select{width:100%;box-sizing:border-box;padding:12px;margin:5px 0;border-r
 <script>
 const $=id=>document.getElementById(id), fmt=n=>'$'+Number(n||0).toLocaleString('en-CA',{minimumFractionDigits:2});
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const roleLabel=r=>({owner:'sahip',customer:'müşteri',musteri:'müşteri',partner:'ortak',worker:'çalışan'}[r]||r);
+const rateLabel=p=>(['partner','worker'].includes(p.role)&&Number(p.rate)>0)
+ ? ' · '+(p.rate_type=='hourly'?'saatlik ':'günlük ')+fmt(p.rate):'';
 async function api(p,m='GET',b){let r;try{r=await fetch('api.php?r='+p.replace('/api',''),{method:m,cache:'no-store',headers:{'Content-Type':'application/json'},body:b?JSON.stringify(b):undefined})}
  catch(e){return{error:'Sunucuya ulaşılamadı: '+e.message}}
  const t=await r.text();let j;try{j=JSON.parse(t)}catch(e){return{error:'Sunucu hatası ('+r.status+'): '+t.slice(0,200)}}
@@ -57,6 +60,7 @@ async function show(v){const el=$('view');
   <div class="card"><b>İşler (${js.length})</b></div>`+
   js.map(j=>`<div class="card"><b>${esc(j.title)}</b> <span class=mut>${esc(j.customer)} ${j.date||''} ${j.status=='kapali'?'kapalı':'açık'}</span>
    <div class="row"><span>Toplam / alınan / kalan</span><b>${fmt(j.total)} / ${fmt(j.received)} / ${fmt(j.remaining)}</b></div>
+   ${j.overpaid>0?`<div class="row"><span>Fazla ödeme</span><b>${fmt(j.overpaid)}</b></div>`:''}
    <div class="row"><span>Masraf / kâr</span><b>${fmt(j.expenses)} / ${fmt(j.profit)}</b></div>
    ${j.partners.map(p=>`<div class="row"><span>${esc(p.name)} %${p.share_pct}</span><b>${fmt(p.share_amount)}</b></div>`).join('')}
    <div class="row"><span>Alex saat / saatlik</span><b>${j.alex_hours} sa / ${j.alex_hourly?fmt(j.alex_hourly):'-'}</b></div>
@@ -73,17 +77,21 @@ async function show(v){const el=$('view');
    <button onclick="saveJob(${j.id})">Kaydet</button></div></div>`).join('')}
  if(v=='people'){const ps=await api('/api/people');if(ps.error){el.innerHTML=`<div class="card">${esc(ps.error)}</div>`;return}el.innerHTML=`
   <div class="card"><b>Yeni kişi</b><input id="pn" placeholder="Ad">
-  <select id="pr"><option value="worker">Çalışan</option><option value="partner">Ortak</option></select>
+  <select id="pr"><option value="customer">Müşteri</option><option value="worker">Çalışan</option><option value="partner">Ortak</option></select>
   <select id="prt"><option value="daily">Günlük yevmiye</option><option value="hourly">Saatlik</option></select>
   <input id="prate" type="number" step="0.01" placeholder="Ücret $"><button onclick="addPerson()">Ekle</button></div>
   <div class="card"><b>Kişiler (${ps.length})</b></div>`+
-  ps.map(p=>`<div class="card"><b>${esc(p.name)}</b> <span class=mut>${p.role} ${p.rate_type} ${fmt(p.rate)}</span>
-   <div class="row"><span>Hak edilen / ödenen / kalan</span><b>${fmt(p.owed)} / ${fmt(p.paid)} / ${fmt(p.balance)}</b></div>
+  ps.map(p=>`<div class="card"><b>${esc(p.name)}</b> <span class=mut>${roleLabel(p.role)}${rateLabel(p)}</span>
+   ${p.role=='customer'||p.role=='musteri'
+     ?`<div class="row"><span>Toplam iş / alınan / kalan</span><b>${fmt(p.job_total)} / ${fmt(p.received)} / ${fmt(p.remaining)}</b></div>
+       ${p.overpaid>0?`<div class="row"><span>Fazla ödeme</span><b>${fmt(p.overpaid)}</b></div>`:''}`
+     :`<div class="row"><span>Hak edilen / ödenen / kalan</span><b>${fmt(p.owed)} / ${fmt(p.paid)} / ${fmt(p.balance)}</b></div>`}
    <div class="btns"><button class="ghost" onclick="tog('ep${p.id}')">Düzenle</button>
    ${p.id!=1?`<button class="danger" onclick="del('/api/people/${p.id}','${esc(p.name)}','people')">Sil</button>`:''}</div>
    <div class="editbox" id="ep${p.id}"><b>Kişiyi düzenle</b>
    <input id="epn${p.id}" value="${esc(p.name)}" placeholder="Ad">
-   ${p.id!=1?`<select id="epr${p.id}"><option value="worker" ${p.role=='worker'?'selected':''}>Çalışan</option>
+   ${p.id!=1?`<select id="epr${p.id}"><option value="customer" ${p.role=='customer'||p.role=='musteri'?'selected':''}>Müşteri</option>
+   <option value="worker" ${p.role=='worker'?'selected':''}>Çalışan</option>
    <option value="partner" ${p.role=='partner'?'selected':''}>Ortak</option></select>`:''}
    <select id="eprt${p.id}"><option value="daily" ${p.rate_type=='daily'?'selected':''}>Günlük yevmiye</option>
    <option value="hourly" ${p.rate_type=='hourly'?'selected':''}>Saatlik</option></select>

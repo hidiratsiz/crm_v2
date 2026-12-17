@@ -7,7 +7,10 @@ frameworksüz PHP (PDO) + MySQL ile yazıldı. Python prototipindeki
 ## Özellikler
 - İşler: tek/ortaklı, sınırsız ortak + pay oranı, toplam/alınan/kalan,
   masraf sonrası kâr paylara bölünür (ortak payı/yevmiye ödemesi masraf sayılmaz)
-- Kişiler: ortak/çalışan, günlük yevmiye veya saatlik; hak edilen/ödenen/kalan
+- Kişiler: müşteri/ortak/çalışan. Müşteride toplam iş/alınan/kalan bağlı
+  gelir ve iş kayıtlarından hesaplanır; ortak/çalışanda günlük yevmiye veya
+  saatlik ücretle hak edilen/ödenen/kalan gösterilir. Geçmiş ortak/yevmiye
+  ödemesi hak edilmiş sayılır, eksi kalan gösterilmez (fazla ödeme ayrı).
 - Alex saatleri: tarih + başlama/bitiş, iş başına saatlik kazanç
 - Gelir/gider: iş/kişisel, işe bağlı/işsiz, kategori, müşteriden alınacak
   bayrağı, kısmi ödeme
@@ -57,7 +60,7 @@ Adres biçimi: `api.php?r=/summary` — .htaccess ile `/api/summary` de olur.
 | `GET /jobs/<id>` | toplam/alınan/kalan, masraf, kâr, paylar, Alex saati + saatlik |
 | `POST /jobs/<id>/time` | `{"person_id":1,"date":"2026-12-16","start":"09:00","end":"17:00"}` veya çalışan `{"person_id":3,"days":1}` / `{"hours":6}` |
 | `POST /jobs/<id>/close` | işi kapat |
-| `GET/POST /people` | kişiler + bakiye; yeni kişi `rate_type: daily|hourly`, `rate` |
+| `GET/POST /people` | kişiler + bakiye; `role: customer|partner|worker` (eski `musteri` de kabul), `rate_type: daily|hourly`, `rate`. Müşteride `job_total/received/remaining/overpaid`, ortak/çalışanda `owed/paid/balance` |
 | `GET/POST /transactions` | gelir/gider; `job_id` boş = işsiz, `scope: is|kisisel`, `receivable:true`, `person_id` + kategori `ortak payi`/`yevmiye` = kişiye ödeme |
 | `POST /quick` | `{"text":"350 gelir Mariam"}` |
 | `GET/POST /recurring`, `POST /recurring/<id>/paid` | tekrarlayanlar |

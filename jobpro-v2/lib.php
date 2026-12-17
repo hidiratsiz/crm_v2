@@ -81,7 +81,9 @@ function jp_job_detail(int $jid): ?array {
     $j['id'] = (int)$j['id']; $j['total'] = (float)$j['total'];
     $j += [
         'received' => jp_money($received),
-        'remaining' => jp_money((float)$j['total'] - $received),
+        // Fazla ödeme eksi kalan olarak gösterilmez, ayrı alanda durur.
+        'remaining' => jp_money(max((float)$j['total'] - $received, 0)),
+        'overpaid' => jp_money(max($received - (float)$j['total'], 0)),
         'expenses' => jp_money($expenses),
         'profit' => $profit,
         'partners' => $partners,
@@ -96,15 +98,94 @@ function jp_job_detail(int $jid): ?array {
 function jp_person_balance(int $pid): ?array {
     $p = jp_one('SELECT * FROM jp2_people WHERE id=?', [$pid]);
     if (!$p) return null;
-    $owed = 0;
+    // Eski aktarımda müşteri rolü "musteri" yazıldı; API'de tek biçime çevir.
+    if ($p['role'] === 'musteri') $p['role'] = 'customer';
+
+    $incomeTotal = (float)(jp_one(
+        "SELECT COALESCE(SUM(amount),0) s FROM jp2_transactions WHERE person_id=? AND type='income'",
+        [$pid])['s'] ?? 0);
+    $expenseTotal = (float)(jp_one(
+        "SELECT COALESCE(SUM(amount),0) s FROM jp2_transactions WHERE person_id=? AND type='expense'",
+        [$pid])['s'] ?? 0);
+
+    if ($p['role'] === 'customer') {
+        // Müşteri kartı ortak/çalışan kartı gibi değildir: malzeme vb. giderler
+        // "ödenen" sayılmaz. Toplam, müşterinin iş kayıtları + iş kaydı olmayan
+        // geçmiş tahsilatlardan; alınan, iş gelirleri + kişiye bağlı gelirlerden gelir.
+        $jobTotal = 0; $received = 0; $matchedJobIds = [];
+        $jobs = jp_rows(
+            'SELECT id FROM jp2_jobs WHERE LOWER(TRIM(customer)) = LOWER(TRIM(?))',
+            [$p['name']]);
+        foreach ($jobs as $job) {
+            $jd = jp_job_detail((int)$job['id']);
+            if (!$jd) continue;
+            $matchedJobIds[] = (int)$job['id'];
+            $jobTotal += (float)$jd['total'];
+            $received += (float)$jd['received'];
+        }
+        // Eşleşen işin geliri yukarıda sayıldı; kişiye bağlı olup o işlerin
+        // dışında kalan gelirleri ayrıca ekle (çift sayım yok).
+        $directIncome = 0;
+        foreach (jp_rows(
+            "SELECT amount,job_id FROM jp2_transactions WHERE person_id=? AND type='income'",
+            [$pid]) as $t) {
+            if ($t['job_id'] !== null && in_array((int)$t['job_id'], $matchedJobIds, true)) continue;
+            $directIncome += (float)$t['amount'];
+        }
+        $received += $directIncome;
+        // İş kaydı açılmamış geçmiş işlerde tahsilat, toplam iş tutarının da
+        // kanıtıdır; böylece Farid/Momo/Asaf gibi müşteriler $0 görünmez.
+        $jobTotal += $directIncome;
+        $remaining = max($jobTotal - $received, 0);
+        $overpaid = max($received - $jobTotal, 0);
+        $p['id'] = (int)$p['id']; $p['rate'] = (float)$p['rate'];
+        $p += [
+            'job_total' => jp_money($jobTotal),
+            'received' => jp_money($received),
+            'remaining' => jp_money($remaining),
+            'overpaid' => jp_money($overpaid),
+            'income_total' => jp_money($received),
+            'expense_total' => jp_money($expenseTotal),
+            // Eski alanlar müşteri anlamıyla doldurulur.
+            'owed' => jp_money($jobTotal),
+            'paid' => jp_money($received),
+            'balance' => jp_money($remaining),
+        ];
+        return $p;
+    }
+
+    $earned = 0;
     foreach (jp_rows('SELECT job_id FROM jp2_job_partners WHERE person_id=?', [$pid]) as $jp) {
         $jd = jp_job_detail((int)$jp['job_id']);
-        foreach ($jd['partners'] as $x) if ($x['id'] === $pid) $owed += $x['share_amount'];
+        foreach ($jd['partners'] as $x) if ($x['id'] === $pid) $earned += $x['share_amount'];
     }
-    $owed += (float)(jp_one('SELECT COALESCE(SUM(amount),0) s FROM jp2_job_time WHERE person_id=?', [$pid])['s'] ?? 0);
-    $paid = (float)(jp_one("SELECT COALESCE(SUM(amount),0) s FROM jp2_transactions WHERE person_id=? AND type='expense'", [$pid])['s'] ?? 0);
+    $earned += (float)(jp_one('SELECT COALESCE(SUM(amount),0) s FROM jp2_job_time WHERE person_id=?', [$pid])['s'] ?? 0);
+    // Kişiye ödeme yalnızca ortak payı/yevmiye kategorisidir; malzeme gibi
+    // iş giderleri kişinin ödeneni değildir.
+    $paid = (float)(jp_one(
+        "SELECT COALESCE(SUM(amount),0) s FROM jp2_transactions
+         WHERE person_id=? AND type='expense' AND category IN ('ortak payi','yevmiye')",
+        [$pid])['s'] ?? 0);
+    if ($p['role'] === 'owner') { $earned = 0; $paid = 0; }
+    // Geçmişte ödenmiş ama iş/hak ediş kaydı açılmamış tutar hak edilmiş sayılır
+    // (örn. Matt'in $1.120 ortak payı); eksi kalan gösterilmez.
+    $historicalEarned = max($paid - $earned, 0);
+    $owed = $earned + $historicalEarned;
+    $balance = max($owed - $paid, 0);
     $p['id'] = (int)$p['id']; $p['rate'] = (float)$p['rate'];
-    $p += ['owed' => jp_money($owed), 'paid' => jp_money($paid), 'balance' => jp_money($owed - $paid)];
+    $p += [
+        'job_total' => jp_money($owed),
+        'received' => jp_money($paid),
+        'remaining' => jp_money($balance),
+        'overpaid' => 0.0,
+        'income_total' => jp_money($incomeTotal),
+        'expense_total' => jp_money($expenseTotal),
+        'earned_calculated' => jp_money($earned),
+        'historical_earned' => jp_money($historicalEarned),
+        'owed' => jp_money($owed),
+        'paid' => jp_money($paid),
+        'balance' => jp_money($balance),
+    ];
     return $p;
 }
 
@@ -206,7 +287,9 @@ function jp_summary(): array {
     $people = array_map(fn($p) => jp_person_balance((int)$p['id']),
                         jp_rows('SELECT id FROM jp2_people WHERE id!=1'));
     $payable = 0;
-    foreach ($people as $p) $payable += max($p['balance'], 0);
+    // Müşterinin kalanı tahsilattır, kişilere ödenecek değildir.
+    foreach ($people as $p)
+        if (in_array($p['role'], ['partner','worker'], true)) $payable += max($p['balance'], 0);
     $debts = jp_debts();
     $debtRemaining = 0;
     foreach ($debts as $d) $debtRemaining += max($d['remaining'], 0);

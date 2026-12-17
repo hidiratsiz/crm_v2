@@ -5,7 +5,7 @@ SET NAMES utf8mb4;
 CREATE TABLE IF NOT EXISTS jp2_people (
   id INT AUTO_INCREMENT PRIMARY KEY,
   name VARCHAR(120) NOT NULL,
-  role VARCHAR(20) NOT NULL DEFAULT 'worker',        -- owner|partner|worker
+  role VARCHAR(20) NOT NULL DEFAULT 'worker',        -- owner|customer|partner|worker
   rate_type VARCHAR(10) DEFAULT 'daily',             -- daily|hourly
   rate DECIMAL(12,2) DEFAULT 0
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

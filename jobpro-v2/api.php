@@ -172,8 +172,14 @@ try {
     }
     if ($method === 'POST' && $route === '/people') {
         $needFull();
+        $role = ($body['role'] ?? 'worker') === 'musteri' ? 'customer' : ($body['role'] ?? 'worker');
+        if (!in_array($role, ['customer','partner','worker'], true))
+            jp_json(['error' => 'role customer|partner|worker olmalı'], 400);
+        $rateType = $body['rate_type'] ?? 'daily';
+        if (!in_array($rateType, ['daily','hourly'], true))
+            jp_json(['error' => 'rate_type daily|hourly olmalı'], 400);
         $pid = jp_run('INSERT INTO jp2_people(name,role,rate_type,rate) VALUES(?,?,?,?)',
-            [$body['name'], $body['role'] ?? 'worker', $body['rate_type'] ?? 'daily', (float)($body['rate'] ?? 0)]);
+            [$body['name'], $role, $rateType, (float)($body['rate'] ?? 0)]);
         jp_json(jp_person_balance($pid), 201);
     }
     if (preg_match('#^/people/(\d+)$#', $route, $m) && $method === 'GET') {
@@ -187,8 +193,9 @@ try {
         if (!jp_one('SELECT 1 x FROM jp2_people WHERE id=?', [$pid])) jp_json(['error' => 'yok'], 404);
         $f = jp_pick($body, ['name'=>'str','role'=>'str','rate_type'=>'str','rate'=>'float']);
         if ($pid === 1) unset($f['role']); // Alex'in rolü değişmez
-        if (isset($f['role']) && !in_array($f['role'], ['partner','worker'], true))
-            jp_json(['error' => 'role partner|worker olmalı'], 400);
+        if (($f['role'] ?? '') === 'musteri') $f['role'] = 'customer';
+        if (isset($f['role']) && !in_array($f['role'], ['customer','partner','worker'], true))
+            jp_json(['error' => 'role customer|partner|worker olmalı'], 400);
         if (isset($f['rate_type']) && !in_array($f['rate_type'], ['daily','hourly'], true))
             jp_json(['error' => 'rate_type daily|hourly olmalı'], 400);
         if ($f) jp_update_row('jp2_people', $pid, $f);
