@@ -12,14 +12,23 @@ frameworksüz PHP (PDO) + MySQL ile yazıldı. Python prototipindeki
   saatlik ücretle hak edilen/ödenen/kalan gösterilir. Geçmiş ortak/yevmiye
   ödemesi hak edilmiş sayılır, eksi kalan gösterilmez (fazla ödeme ayrı).
 - Alex saatleri: tarih + başlama/bitiş, iş başına saatlik kazanç
-- Gelir/gider: iş/kişisel, işe bağlı/işsiz, kategori, müşteriden alınacak
-  bayrağı, kısmi ödeme
+- Gelir/gider: iş/özel (kişisel)/belirsiz ana grupları, altında alt gruplar
+  (benzin, yemek, malzeme, kart ödemesi, borç, araba, ev, telefon, sigorta,
+  banka, reklam, ortak payı, yevmiye, platform, müşteri). Grup açıklamadan
+  anahtar kelimeyle otomatik atanır (`jp_classify`), elle değiştirilebilir.
+  Filtre: arama, tarih aralığı (bu ay/son 30 gün/tümü), iş-özel, gelir-gider,
+  grup; toplamlar filtreye göre güncellenir. Liste ana grup > alt grup
+  açılır-kapanır başlıklarla, içinde tarihe göre en yeni üstte.
+- Ana ekran: içinde bulunulan ayın toplamı (gelir, iş gideri, özel gider,
+  belirsiz varsa o da, net) + ayın grup dökümü; altında bugün/son hafta/
+  son 30 gün (gider sadece iş).
 - Tekrarlayanlar + vade listesi, "ödendi" akışı
 - Borçlarım: kime ne kadar borç, vade/gecikme, kısmi ödeme (ödeme gider
   işlenir, kalan otomatik azalır, bitince kapanır); ana ekranda toplam kalan
 - Ana ekran: bugün/son 1 hafta/son 1 ay gelir, yalnızca iş gideri ve net
   (kişisel/belirsiz giderler hariç), bekleyen tahsilat, kişilere ödenecek
-- Hızlı kayıt: `350 gelir Mariam`
+- Hızlı kayıt tek satır: `50 benzin`, `350 Mariam`, `20 özel kahve`
+  (eski `350 gelir Mariam` biçimi de çalışır; yön/grup açıklamadan anlaşılır)
 - Ajan API'si: anahtarlı REST, kişi bazlı yetki (ortak ajanı sadece ortak
   olduğu işleri görür/girer, kişisel kayıtları göremez)
 - Türkçe telefon arayüzü, şifreli giriş
@@ -65,8 +74,10 @@ Adres biçimi: `api.php?r=/summary` — .htaccess ile `/api/summary` de olur.
 | `POST /jobs/<id>/time` | `{"person_id":1,"date":"2026-12-16","start":"09:00","end":"17:00"}` veya çalışan `{"person_id":3,"days":1}` / `{"hours":6}` |
 | `POST /jobs/<id>/close` | işi kapat |
 | `GET/POST /people` | kişiler + bakiye; `role: customer|partner|worker` (eski `musteri` de kabul), `rate_type: daily|hourly`, `rate`. Müşteride `job_total/received/remaining/overpaid`, ortak/çalışanda `owed/paid/balance` |
-| `GET/POST /transactions` | gelir/gider; `job_id` boş = işsiz, `scope: is|kisisel`, `receivable:true`, `person_id` + kategori `ortak payi`/`yevmiye` = kişiye ödeme |
-| `POST /quick` | `{"text":"350 gelir Mariam"}` |
+| `GET/POST /transactions` | gelir/gider; filtre `?from=&to=&scope=&category=&type=&q=`; `job_id` boş = işsiz, `scope: is|kisisel|belirsiz`, kategori boş/`otomatik` ise açıklamadan atanır, `receivable:true`, `person_id` + kategori `ortak payi`/`yevmiye` = kişiye ödeme |
+| `POST /transactions/reclassify` | tüm kayıtların grubunu açıklamadan yeniden ata |
+| `GET /categories` | grup listesi (anahtar + Türkçe etiket) |
+| `POST /quick` | `{"text":"50 benzin"}` veya `{"text":"350 Mariam"}` |
 | `GET/POST /recurring`, `POST /recurring/<id>/paid` | tekrarlayanlar |
 | `POST /api-keys` | yeni anahtar; kişi bazlı: `{"label":"ortak ajanı","person_id":2}`, tam yetki: `{"full":true}` |
 | `POST /import-ledger` | `{"csv":"..."}` defter aktarımı |

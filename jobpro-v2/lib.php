@@ -2,7 +2,58 @@
 // JobPro v2 ortak kütüphane. Framework yok, PDO (MySQL; testte SQLite).
 declare(strict_types=1);
 
-const JP_CATEGORIES = ['malzeme','benzin','yemek','reklam','kart','araba','ev','ortak payi','yevmiye','platform','borc','diger'];
+const JP_CATEGORIES = ['benzin','yemek','malzeme','kart','borc','araba','ev','telefon','sigorta',
+    'banka','reklam','ortak payi','yevmiye','platform','musteri','diger'];
+const JP_CATEGORY_LABELS = [
+    'benzin' => 'Benzin', 'yemek' => 'Yemek', 'malzeme' => 'Malzeme',
+    'kart' => 'Kart ödemesi', 'borc' => 'Borç', 'araba' => 'Araba',
+    'ev' => 'Ev', 'telefon' => 'Telefon', 'sigorta' => 'Sigorta',
+    'banka' => 'Banka ücretleri', 'reklam' => 'Reklam',
+    'ortak payi' => 'Ortak payı', 'yevmiye' => 'Yevmiye',
+    'platform' => 'Platform', 'musteri' => 'Müşteri / iş ödemesi',
+    'diger' => 'Diğer',
+];
+
+// Açıklamadan grup (alt grup) anla. Alex açıklamaya ne olduğunu söylüyor;
+// anahtar kelimeyle otomatik atanır, arayüzden elle değiştirilebilir.
+function jp_norm(string $s): string {
+    $s = mb_strtolower($s, 'UTF-8');
+    return strtr($s, ['ı'=>'i','ş'=>'s','ğ'=>'g','ü'=>'u','ö'=>'o','ç'=>'c','â'=>'a','î'=>'i']);
+}
+function jp_classify(string $desc, string $type = 'expense'): string {
+    $d = ' ' . jp_norm($desc) . ' ';
+    $has = fn(array $words): bool => (bool)array_filter($words, fn($w) => str_contains($d, $w));
+    if ($type === 'income') {
+        if ($has(['borc alindi','borc aldim','borc alinan'])) return 'borc';
+        if ($has(['taskrabbit','uber','jiffy','bark'])) return 'platform';
+        if ($has(['malzeme iadesi','malzeme icin'])) return 'malzeme';
+        return 'musteri';
+    }
+    // Sıra önemli: kart adı geçen borç ödemesi karttır; sigorta arabadan önce.
+    if ($has(['kredi karti','kart odeme','kart odemesi','mastercard','visa','neo kart',
+              'walmart rewards','borc odemesi: canadian tire','borc odemesi: td',
+              'borc odemesi: walmart','borc odemesi: neo'])) return 'kart';
+    if ($has(['benzin','yakit','fuel','shell','esso','petro-canada','petro canada','costco gas'])) return 'benzin';
+    if ($has(['sigorta','insurance','wsib'])) return 'sigorta';
+    if ($has(['yemek','kahve','tim hortons','popeyes','mcdonald','mccafe','bagel',
+              'ogle','market','restoran','pizza','burger','starbucks'])) return 'yemek';
+    if ($has(['home depot','malzeme','dollarama','coupler','lowe','rona','ikea','drywall'])) return 'malzeme';
+    if ($has(['telefon','bell','rogers','telus','fido','public mobile','internet'])) return 'telefon';
+    if ($has(['mortgage','merix','kira','elektrik','dogalgaz','ev vergisi','property tax',
+              'sicak su','su faturasi','hydro','enbridge'])) return 'ev';
+    if ($has(['sienna','ford','fusion','araba','toyota','otopark','parking','national bank loan',
+              'rbc loan','kredi taksidi'])) return 'araba';
+    if ($has(['banka ucret','overdraft','hesap ucreti','islem ucret','cek iade','faiz'])) return 'banka';
+    if ($has(['reklam','facebook ads','google ads','meta ads'])) return 'reklam';
+    if ($has(['ortak payi'])) return 'ortak payi';
+    if ($has(['yevmiye','birisine verildi','calisan odeme'])) return 'yevmiye';
+    if ($has(['borc','windmill','kredi borcu'])) return 'borc';
+    if ($has(['taskrabbit','uber'])) return 'platform';
+    return 'diger';
+}
+function jp_category_label(?string $cat): string {
+    return JP_CATEGORY_LABELS[$cat] ?? ($cat ?: 'Diğer');
+}
 
 function jp_config(): array {
     $f = __DIR__ . '/config.php';
@@ -249,10 +300,12 @@ function jp_debt_pay(int $did, float $amount, ?string $date = null): ?array {
     if ($amount > $d['remaining'] + 0.005)
         throw new InvalidArgumentException('ödeme kalan borçtan fazla: ' . $d['remaining']);
     $date = $date ?: jp_today();
+    $payDesc = 'Borç ödemesi: ' . $d['creditor'];
+    $payCat = ($d['category'] && $d['category'] !== 'diger')
+        ? $d['category'] : jp_classify($payDesc, 'expense');
     $tid = jp_run("INSERT INTO jp2_transactions(date,type,scope,category,description,amount,source)
                    VALUES(?,'expense',?,?,?,?,'debt-payment')",
-                  [$date, $d['scope'] ?: 'kisisel', $d['category'] ?: 'borc',
-                   'Borç ödemesi: ' . $d['creditor'], $amount]);
+                  [$date, $d['scope'] ?: 'kisisel', $payCat, $payDesc, $amount]);
     jp_run('INSERT INTO jp2_debt_payments(debt_id,transaction_id,date,amount) VALUES(?,?,?,?)',
            [$did, $tid, $date, $amount]);
     return jp_debt_detail($did);
@@ -338,7 +391,36 @@ function jp_summary(): array {
                    'amount' => jp_money($d['remaining']), 'overdue' => (bool)$d['overdue']];
     }
     usort($dues, fn($a, $b) => strcmp($a['date'], $b['date']));
+    // İçinde bulunulan takvim ayı: gelir, iş gideri, özel gider, net + grup dökümü
+    $monthFrom = date('Y-m-01'); $today = jp_today();
+    $cm = jp_one(
+        "SELECT COALESCE(SUM(CASE WHEN type='income' THEN amount ELSE 0 END),0) i,
+                COALESCE(SUM(CASE WHEN type='expense' AND scope='is' THEN amount ELSE 0 END),0) be,
+                COALESCE(SUM(CASE WHEN type='expense' AND scope='kisisel' THEN amount ELSE 0 END),0) pe,
+                COALESCE(SUM(CASE WHEN type='expense' AND scope NOT IN ('is','kisisel') THEN amount ELSE 0 END),0) ue,
+                COUNT(*) n
+         FROM jp2_transactions WHERE date>=? AND date<=?", [$monthFrom, $today]);
+    $groups = [];
+    foreach (jp_rows(
+        "SELECT scope, category, COUNT(*) n, COALESCE(SUM(amount),0) s
+         FROM jp2_transactions WHERE type='expense' AND date>=? AND date<=?
+         GROUP BY scope, category ORDER BY s DESC", [$monthFrom, $today]) as $g) {
+        $groups[] = ['scope' => $g['scope'], 'category' => $g['category'],
+                     'label' => jp_category_label($g['category']),
+                     'count' => (int)$g['n'], 'total' => jp_money($g['s'])];
+    }
+    $currentMonth = [
+        'from' => $monthFrom, 'to' => $today,
+        'label' => date('Y-m'), 'count' => (int)$cm['n'],
+        'income' => jp_money($cm['i']),
+        'business_expense' => jp_money($cm['be']),
+        'personal_expense' => jp_money($cm['pe']),
+        'uncertain_expense' => jp_money($cm['ue']),
+        'net' => jp_money((float)$cm['i'] - (float)$cm['be'] - (float)$cm['pe'] - (float)$cm['ue']),
+        'groups' => $groups,
+    ];
     return [
+        'current_month' => $currentMonth,
         'today' => $net(1), 'week' => $net(7), 'month' => $net(30),
         'total_debt_remaining' => jp_money($debtRemaining),
         'debts' => $debts,
@@ -364,24 +446,59 @@ function jp_import_ledger(string $text): array {
         $amount = (float)str_replace(['$', ','], '', end($parts));
         $typ = ['income'=>'income','gelir'=>'income','expense'=>'expense','gider'=>'expense'][$typ] ?? null;
         if (!$typ || $amount == 0) { $skip++; continue; }
-        $scope = in_array($cat, ['is','kisisel'], true) ? $cat : 'is';
+        $scope = in_array($cat, ['is','kisisel'], true) ? $cat : 'belirsiz';
         jp_run("INSERT INTO jp2_transactions(date,type,scope,category,description,amount,source)
-                VALUES(?,?,?,?,?,?,'ledger-import')", [$date, $typ, $scope, 'diger', $desc, $amount]);
+                VALUES(?,?,?,?,?,?,'ledger-import')",
+               [$date, $typ, $scope, jp_classify($desc, $typ), $desc, $amount]);
         $n++;
     }
     return ['imported' => $n, 'skipped' => $skip];
 }
 
 function jp_quick_parse(string $text): int {
-    // Hızlı kayıt: "350 gelir Mariam" / "50 gider benzin"
+    // Hızlı kayıt tek satır: "50 benzin", "350 Mariam", "350 gelir Mariam",
+    // "50 gider benzin", "20 özel kahve". Tutar ilk, gerisi açıklama.
     $parts = preg_split('/\s+/', trim($text));
-    if (count($parts) < 2) throw new InvalidArgumentException('örnek: 350 gelir Mariam');
-    $amount = (float)str_replace(',', '.', $parts[0]);
-    $typ = ['gelir'=>'income','gider'=>'expense'][strtolower($parts[1])] ?? null;
-    if (!$typ) throw new InvalidArgumentException('ikinci kelime gelir/gider olmalı');
-    $desc = implode(' ', array_slice($parts, 2));
-    $cat = 'diger';
-    foreach (JP_CATEGORIES as $c) if (str_contains(strtolower($desc), $c)) { $cat = $c; break; }
+    if (count($parts) < 2) throw new InvalidArgumentException('örnek: 50 benzin veya 350 Mariam');
+    $amount = (float)str_replace(['$', ','], ['', '.'], $parts[0]);
+    if ($amount <= 0) throw new InvalidArgumentException('tutar pozitif olmalı, örnek: 50 benzin');
+    $rest = array_slice($parts, 1);
+    $typ = null; $scope = 'is';
+    // gelir/gider ve özel/iş kelimeleri açıklamada değil, yöndür
+    $kept = [];
+    foreach ($rest as $w) {
+        $n = jp_norm($w);
+        if ($n === 'gelir') { $typ = 'income'; continue; }
+        if ($n === 'gider') { $typ = 'expense'; continue; }
+        if (in_array($n, ['ozel','kisisel'], true)) { $scope = 'kisisel'; continue; }
+        if ($n === 'is') { $scope = 'is'; continue; }
+        $kept[] = $w;
+    }
+    $desc = implode(' ', $kept);
+    if (!$typ) {
+        // Yön söylenmediyse açıklamadan anla: benzin/yemek/kart vb. gider,
+        // geri kalanı (müşteri adı, iş) gelir sayılır.
+        $catGuess = jp_classify($desc, 'expense');
+        $typ = $catGuess !== 'diger' ? 'expense' : 'income';
+    }
+    $cat = jp_classify($desc, $typ);
     return jp_run("INSERT INTO jp2_transactions(date,type,scope,category,description,amount,source)
-                   VALUES(?,?,'is',?,?,?,'quick')", [jp_today(), $typ, $cat, $desc, $amount]);
+                   VALUES(?,?,?,?,?,?,'quick')", [jp_today(), $typ, $scope, $cat, $desc, $amount]);
+}
+
+// Mevcut kayıtların grubunu açıklamadan yeniden ata (elle değiştirilmiş
+// gruplar da açıklamaya göre güncellenir; sadece tam yetkili çalıştırır).
+function jp_reclassify_all(): array {
+    $changed = 0; $total = 0; $byCat = [];
+    foreach (jp_rows('SELECT id,type,category,description FROM jp2_transactions') as $t) {
+        $total++;
+        $cat = jp_classify((string)$t['description'], (string)$t['type']);
+        $byCat[$cat] = ($byCat[$cat] ?? 0) + 1;
+        if ($cat !== $t['category']) {
+            jp_exec('UPDATE jp2_transactions SET category=? WHERE id=?', [$cat, (int)$t['id']]);
+            $changed++;
+        }
+    }
+    arsort($byCat);
+    return ['total' => $total, 'changed' => $changed, 'by_category' => $byCat];
 }

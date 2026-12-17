@@ -210,18 +210,47 @@ try {
     }
     if ($method === 'GET' && $route === '/transactions') {
         $needFull();
-        jp_json(jp_rows('SELECT * FROM jp2_transactions ORDER BY date IS NULL,date DESC,id DESC'));
+        // Filtre: ?from=2026-12-01&to=2026-12-31&scope=is|kisisel|belirsiz
+        //         &category=benzin&type=income|expense&q=arama
+        $where = []; $args = [];
+        if (!empty($_GET['from'])) { $where[] = 'date>=?'; $args[] = $_GET['from']; }
+        if (!empty($_GET['to'])) { $where[] = 'date<=?'; $args[] = $_GET['to']; }
+        if (!empty($_GET['scope'])) { $where[] = 'scope=?'; $args[] = $_GET['scope']; }
+        if (!empty($_GET['category'])) { $where[] = 'category=?'; $args[] = $_GET['category']; }
+        if (!empty($_GET['type'])) { $where[] = 'type=?'; $args[] = $_GET['type']; }
+        if (!empty($_GET['q'])) { $where[] = 'description LIKE ?'; $args[] = '%' . $_GET['q'] . '%'; }
+        $sql = 'SELECT * FROM jp2_transactions'
+             . ($where ? ' WHERE ' . implode(' AND ', $where) : '')
+             . ' ORDER BY date IS NULL,date DESC,id DESC';
+        $rows = jp_rows($sql, $args);
+        foreach ($rows as &$r) $r['category_label'] = jp_category_label($r['category']);
+        unset($r);
+        jp_json($rows);
+    }
+    if ($method === 'POST' && $route === '/transactions/reclassify') {
+        $needFull();
+        jp_json(jp_reclassify_all());
+    }
+    if ($method === 'GET' && $route === '/categories') {
+        $needFull();
+        $out = [];
+        foreach (JP_CATEGORIES as $c) $out[] = ['key' => $c, 'label' => jp_category_label($c)];
+        jp_json($out);
     }
     if ($method === 'POST' && $route === '/transactions') {
         $jid = $body['job_id'] ?? null;
         if (!$full && !($jid && jp_can_job($auth, (int)$jid)))
             jp_json(['error' => 'sadece ortak olduğun işe kayıt girebilirsin'], 403);
+        // Grup boş/"otomatik"/"diger" ise açıklamadan anlaşılır; elle seçilen korunur
+        $cat = $body['category'] ?? '';
+        if ($cat === '' || $cat === 'otomatik' || $cat === 'diger')
+            $cat = jp_classify((string)($body['description'] ?? ''), (string)$body['type']);
         $tid = jp_run('INSERT INTO jp2_transactions(date,type,scope,category,description,amount,job_id,person_id,receivable)
                        VALUES(?,?,?,?,?,?,?,?,?)',
             [$body['date'] ?? jp_today(), $body['type'], $body['scope'] ?? 'is',
-             $body['category'] ?? 'diger', $body['description'] ?? '', (float)$body['amount'],
+             $cat, $body['description'] ?? '', (float)$body['amount'],
              $jid ?: null, $body['person_id'] ?? null, !empty($body['receivable']) ? 1 : 0]);
-        jp_json(['id' => $tid], 201);
+        jp_json(['id' => $tid, 'category' => $cat, 'category_label' => jp_category_label($cat)], 201);
     }
     if (preg_match('#^/transactions/(\d+)$#', $route, $m) && $method === 'GET') {
         $needFull();
@@ -261,9 +290,12 @@ try {
     }
     if ($method === 'POST' && $route === '/recurring') {
         $needFull();
+        $rcat = $body['category'] ?? '';
+        if ($rcat === '' || $rcat === 'otomatik' || $rcat === 'diger')
+            $rcat = jp_classify((string)$body['name'], 'expense');
         $rid = jp_run('INSERT INTO jp2_recurring(name,amount,category,scope,interval_days,next_due)
                        VALUES(?,?,?,?,?,?)',
-            [$body['name'], (float)$body['amount'], $body['category'] ?? 'diger',
+            [$body['name'], (float)$body['amount'], $rcat,
              $body['scope'] ?? 'kisisel', (int)($body['interval_days'] ?? 30), $body['next_due'] ?? null]);
         jp_json(['id' => $rid], 201);
     }
