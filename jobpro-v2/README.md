@@ -145,3 +145,5 @@ farklı. İki çözümden biri:
    (veya yukarıdaki 2. yol). İstersen `APP_PASSWORD` da ekle.
 3. `schema.sql`'i phpMyAdmin'de `atsizglo_jobprov2` üzerinde bir kez çalıştır.
 4. Merge öncesi eski `deploy.yml`'i devre dışı bırak.
+
+<!-- deploy tetikleme: DB_PASS_V2 + schema sonrasi test deploy, 2026-12-16 -->
