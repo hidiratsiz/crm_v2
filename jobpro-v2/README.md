@@ -147,3 +147,5 @@ farklı. İki çözümden biri:
 4. Merge öncesi eski `deploy.yml`'i devre dışı bırak.
 
 <!-- deploy tetikleme: DB_PASS_V2 + schema sonrasi test deploy, 2026-12-16 -->
+
+<!-- deploy tetikleme: 16 Ara 2026 APP_PASSWORD guncellendi -->
